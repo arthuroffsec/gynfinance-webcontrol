@@ -55,6 +55,7 @@ from datetime import date
 
 from banco.conexao import conectar, linhas_para_dicts
 from servicos import configuracoes
+from servicos.validacao import para_numero
 
 # Barra de uso: abaixo de 80% = ok, até 100% = atenção, acima = estourou
 LIMITE_ATENCAO = 0.80
@@ -406,7 +407,7 @@ def salvar_orcamento(mes, valores):
     for categoria_id, valor in valores.items():
         try:
             cat_id = int(categoria_id)
-            numero = 0.0 if valor in (None, "") else round(float(str(valor).replace(",", ".")), 2)
+            numero = para_numero(valor)
         except ValueError:
             return None, "Os valores do orçamento precisam ser números."
         if numero < 0:
@@ -504,7 +505,7 @@ def remanejar(dados):
     try:
         origem = int(dados.get("categoria_origem_id"))
         destino = int(dados.get("categoria_destino_id"))
-        valor = round(float(str(dados.get("valor")).replace(",", ".")), 2)
+        valor = para_numero(dados.get("valor"))
     except (TypeError, ValueError):
         return None, "Escolha as duas categorias e informe um valor numérico."
     if valor <= 0:

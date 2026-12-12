@@ -18,6 +18,7 @@ from datetime import date
 
 from banco.conexao import conectar, linhas_para_dicts
 from servicos.categorias import buscar_categoria
+from servicos.validacao import data_valida, para_numero, texto_grande_demais
 
 TIPOS_VALIDOS = ("despesa", "receita", "transferencia")
 MAX_PARCELAS = 120
@@ -133,22 +134,24 @@ def _validar(dados, permitir_parcelas):
 
     # --- Data: precisa ser uma data real no formato AAAA-MM-DD ---
     try:
-        data_lanc = date.fromisoformat(str(dados.get("data") or ""))
+        data_lanc = data_valida(dados.get("data"))
     except ValueError:
-        return None, "Informe uma data válida."
+        return None, "Informe uma data válida (entre 1950 e 2100)."
 
     # --- Descrição ---
     descricao = (dados.get("descricao") or "").strip()
     if not descricao:
         return None, "Informe uma descrição."
+    observacao = (dados.get("observacao") or "").strip() or None
+    erro = texto_grande_demais(descricao, "descricao") or texto_grande_demais(observacao, "observacao")
+    if erro:
+        return None, erro
 
-    # --- Valor: aceita "12,50" e "12.50"; precisa ser maior que zero ---
-    # (não usar "or" aqui: o número 0 seria tratado como campo vazio)
-    valor_texto = dados.get("valor")
+    # --- Valor: aceita "12,50", "12.50", "1.234,56"; precisa ser maior que zero ---
     try:
-        valor = round(float(str("" if valor_texto is None else valor_texto).replace(",", ".")), 2)
+        valor = para_numero(dados.get("valor"))
     except ValueError:
-        return None, "Valor precisa ser um número."
+        return None, "Valor precisa ser um número válido (ex.: 12,50)."
     if valor <= 0:
         return None, "Valor precisa ser maior que zero."
 
@@ -205,7 +208,7 @@ def _validar(dados, permitir_parcelas):
         "conta_destino_id": destino_id,
         "categoria_id": categoria_id,
         "total_parcelas": total_parcelas,
-        "observacao": (dados.get("observacao") or "").strip() or None,
+        "observacao": observacao,
     }, None
 
 

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{#
+  backup.html
+  Cópias de segurança do banco de dados.
+  Partes:
+    1. Cards: último backup, quantos existem, onde ficam
+    2. Ações: fazer backup agora, baixar uma cópia, importar arquivo
+    3. Lista de backups (baixar / restaurar / excluir)
+    4. Explicação de como guardar os backups fora do computador
+  Toda a lógica está em static/js/backup.js.
+#}
+
+{% block titulo %}Backup{% endblock %}
+
+{% block conteudo %}
+<h2>Backup</h2>
+
+<!-- ===== 1. Resumo ===== -->
+<section class="cards">
+    <div class="card"><span>Último backup</span><strong id="bk-ultimo">–</strong><small id="bk-ultimo-tipo" class="aviso"></small></div>
+    <div class="card"><span>Backups guardados</span><strong id="bk-quantidade">–</strong><small id="bk-tamanho" class="aviso"></small></div>
+    <div class="card card-pasta">
+        <span>Pasta dos backups</span>
+        <code id="bk-pasta">–</code>
+        <button type="button" class="link" id="btn-copiar-pasta">Copiar caminho</button>
+    </div>
+</section>
+
+<!-- ===== 2. Ações ===== -->
+<section class="painel-box">
+    <h3>Fazer backup</h3>
+    <p class="aviso subtitulo">
+        O app já faz <strong>1 backup automático por dia</strong> (guarda os últimos 30).
+        Faça um manual antes de mudanças grandes, como apagar muitos lançamentos.
+    </p>
+    <div class="acoes-backup">
+        <button type="button" id="btn-backup">Fazer backup agora</button>
+        <button type="button" class="secundario" id="btn-baixar-agora">⬇ Fazer e baixar uma cópia</button>
+    </div>
+
+    <h3 class="titulo-importar">Importar um backup</h3>
+    <p class="aviso subtitulo">
+        Trouxe um arquivo <code>.db</code> de outro computador ou do seu Drive? Envie aqui.
+        Ele entra na lista abaixo e só substitui seus dados se você clicar em <strong>Restaurar</strong>.
+    </p>
+    <form id="form-importar" class="acoes-backup">
+        <input type="file" name="arquivo" accept=".db" required>
+        <button type="submit" class="secundario">Importar arquivo</button>
+    </form>
+    <p id="msg" class="mensagem"></p>
+</section>
+
+<!-- ===== 3. Lista ===== -->
+<section class="painel-box sem-padding">
+    <h3 class="titulo-tabela">Backups guardados</h3>
+    <div class="rolagem-horizontal">
+        <table class="tabela" id="tabela-backups">
+            <thead>
+                <tr>
+                    <th>Data</th>
+                    <th>Tipo</th>
+                    <th class="num">Lançamentos</th>
+                    <th class="num">Tamanho</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ===== 4. Como guardar fora do computador ===== -->
+<section class="painel-box">
+    <h3>Como guardar seus dados em segurança</h3>
+    <ul class="lista-dicas">
+        <li><strong>Backup aqui não basta se o computador quebrar:</strong> de vez em quando, clique em
+            "Fazer e baixar uma cópia" e guarde o arquivo no Google Drive, OneDrive, e-mail ou pendrive.</li>
+        <li>Ou copie a <strong>pasta dos backups</strong> inteira (caminho acima) para um desses lugares.</li>
+        <li><strong>Para restaurar em outro computador:</strong> instale o app, abra esta tela,
+            importe o arquivo e clique em Restaurar.</li>
+        <li>Restaurar <strong>nunca perde nada de vez</strong>: antes, o app guarda os dados atuais
+            como "Antes de restaurar". Se escolheu o arquivo errado, é só restaurar esse.</li>
+    </ul>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/backup.js') }}"></script>
+{% endblock %}

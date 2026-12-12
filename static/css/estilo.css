@@ -4,7 +4,8 @@
  *   1. Variáveis (cores)   2. Layout (menu + conteúdo)   3. Cards
  *   4. Formulários         5. Lista de contas            6. Lançamentos
  *   7. Orçamento           8. Painel                     9. Calendário
- *   9b. Análises           10. Utilitários
+ *   9b. Análises           9c. Backup e erros            10. Utilitários
+ *   11. Celular e telas estreitas
  */
 
 /* ===== 1. Variáveis e TEMAS =====
@@ -514,16 +515,101 @@ button.link.perigo { color: var(--negativo); }
     .cards-comparacao { grid-template-columns: 1fr; }
 }
 
+/* ===== 9c. Backup e página de erro ===== */
+.acoes-backup { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.painel-box .titulo-importar { margin-top: 24px; }
+.card-pasta code { font-size: 12px; word-break: break-all; color: var(--texto); }
+.card-pasta .link { align-self: flex-start; padding: 0; font-size: 13px; }
+.lista-dicas { margin: 0; padding-left: 20px; line-height: 1.6; font-size: 14px; }
+.lista-dicas li { margin-bottom: 6px; }
+/* Link com cara de botão-link (Baixar) ao lado dos botões Restaurar/Excluir */
+.link-acao { color: var(--primaria); text-decoration: none; padding: 4px 6px; font-size: 14px; }
+.link-acao:hover { text-decoration: underline; }
+/* Etiqueta do tipo de backup: texto sempre presente, a cor só ajuda */
+.etiqueta-tipo { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--superficie-2); color: var(--texto-suave); white-space: nowrap; }
+.etiqueta-tipo.tipo-manual { background: var(--primaria-suave); color: var(--texto); }
+.etiqueta-tipo.tipo-antes-restaurar { background: var(--alerta-fundo); color: var(--alerta-texto); }
+.etiqueta-tipo.tipo-importado { background: var(--ok-fundo); color: var(--ok-texto); }
+
+.pagina-erro { text-align: center; padding: 48px 20px; }
+.codigo-erro { font-size: 56px; color: var(--primaria); display: block; }
+
+/* Avisos flutuantes (avisar() no comum.js): canto de baixo, somem sozinhos */
+.avisos-flutuantes { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 100; max-width: min(380px, calc(100vw - 40px)); }
+.aviso-flutuante {
+    padding: 12px 16px; border-radius: 8px; font-size: 14px; cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+    animation: aparecer .2s ease-out;
+}
+.aviso-ok   { background: var(--ok-fundo); color: var(--ok-texto); border: 1px solid var(--positivo); }
+.aviso-erro { background: var(--alerta-fundo); color: var(--alerta-texto); border: 1px solid var(--alerta-borda); }
+@keyframes aparecer { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Foco visível pelo teclado em tudo que é clicável */
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
+button:disabled { opacity: .6; cursor: wait; }
+
 /* ===== 10. Utilitários ===== */
 .negativo { color: var(--negativo); }
 .positivo { color: var(--positivo); }
 .aviso { color: var(--texto-suave); }
 
-/* Telas estreitas (celular): menu vai para o topo */
+/* Versões curta/completa de um mesmo valor (ex.: calendário): no computador, a completa */
+.so-estreito { display: none; }
+
+/* ===== 11. Celular e telas estreitas ===== */
 @media (max-width: 720px) {
+    /* Menu vira uma faixa no topo que rola para o lado (uma linha só) */
     body { flex-direction: column; }
-    .menu { width: auto; height: auto; position: static; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--borda); }
-    .seletor-tema { margin-top: 0; padding: 0 8px; }
-    .conteudo { padding: 18px; }
-    .form-grid .largo { grid-column: auto; }
+    .menu {
+        width: auto; height: auto; position: sticky; top: 0; z-index: 50;
+        flex-direction: row; align-items: center; flex-wrap: nowrap; overflow-x: auto;
+        padding: 8px 10px; gap: 2px;
+        border-right: none; border-bottom: 1px solid var(--borda);
+    }
+    .logo { font-size: 17px; margin: 0 8px 0 2px; white-space: nowrap; }
+    .menu a { padding: 7px 10px; white-space: nowrap; font-size: 14px; }
+    .seletor-tema { margin: 0 0 0 auto; padding: 0 0 0 8px; flex-direction: row; align-items: center; }
+    .seletor-tema select { padding: 5px 6px; }
+
+    /* Conteúdo com menos margem */
+    .conteudo { padding: 16px 12px 70px; }   /* 70px embaixo: espaço para os avisos flutuantes */
+    h2 { font-size: 22px; }
+    .painel-box { padding: 14px; }
+    .painel-box.sem-padding { padding: 0; }
+    .titulo-tabela, .titulo-com-acao { padding-left: 14px; padding-right: 14px; }
+    .recuo { padding: 0 14px; }
+
+    /* Cards: dois por linha, números um pouco menores */
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .card { padding: 12px; }
+    .card strong { font-size: 18px; }
+    .card-pasta { grid-column: 1 / -1; }
+
+    /* Formulários: campos em 2 colunas, botões ocupam a linha toda */
+    .form-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 12px; }
+    .form-grid .largo { grid-column: 1 / -1; }
+    .form-grid .acoes { grid-column: 1 / -1; }
+    .form-grid .acoes button, .form-grid .acoes .botao-link { flex: 1; text-align: center; }
+    .barra-mes .campo-modo { margin-left: 0; }
+    .barra-periodo .espaco { display: none; }
+
+    /* Tabelas: rolam para o lado em vez de espremer as colunas */
+    .tabela th, .tabela td { padding: 9px 10px; }
+    .tabela-orcamento { min-width: 900px; }
+    .tabela-orcamento td:first-child { white-space: nowrap; }
+
+    /* Orçamento e painel */
+    .destaque-hoje strong { font-size: 28px; }
+    .area-grafico { height: 230px; }
+    .ranking-linha, .ranking-descricao { grid-template-columns: 90px 1fr auto; font-size: 13px; }
+    .cards-comparacao { grid-template-columns: 1fr; }
+
+    /* Calendário: valor curto dentro do quadradinho do dia */
+    .so-largo { display: none; }
+    .so-estreito { display: inline; }
+    .grade-calendario { gap: 4px; }
+    .etiqueta-hoje { display: none; }   /* a borda já marca o dia de hoje */
+
+    .avisos-flutuantes { right: 12px; bottom: 12px; }
 }

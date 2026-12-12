@@ -2,3 +2,4 @@
 banco/financeiro.db
 __pycache__/
 *.pyc
+banco/backups/

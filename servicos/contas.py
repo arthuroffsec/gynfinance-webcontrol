@@ -11,6 +11,7 @@ Como o saldo é calculado (nunca é gravado, sempre calculado na hora):
 """
 
 from banco.conexao import conectar, linhas_para_dicts
+from servicos.validacao import para_numero, texto_grande_demais
 
 # Tipos aceitos (precisa bater com o CHECK do schema.sql)
 TIPOS_VALIDOS = ("corrente", "credito", "dinheiro", "investimento")
@@ -118,21 +119,24 @@ def _validar(dados):
     # --- Campos obrigatórios ---
     if not nome:
         return None, "Informe o nome da conta."
+    erro = texto_grande_demais(nome, "nome")
+    if erro:
+        return None, erro
     if tipo not in TIPOS_VALIDOS:
         return None, "Tipo de conta inválido."
 
-    # --- Números: converte texto para float, aceitando vírgula ("200,50") ---
+    # --- Números: aceita "200,50", "1.234,56"... (regra em servicos/validacao.py) ---
     try:
-        saldo = float(str(dados.get("saldo_inicial") or 0).replace(",", "."))
-        limite = float(str(dados.get("limite") or 0).replace(",", "."))
+        saldo = para_numero(dados.get("saldo_inicial"))
+        limite = para_numero(dados.get("limite"))
     except ValueError:
-        return None, "Saldo e limite precisam ser números."
+        return None, "Saldo e limite precisam ser números válidos (ex.: 1.234,56)."
 
     # --- Dias de fechamento/vencimento só fazem sentido no cartão ---
     def _dia(valor):
         if valor in (None, ""):
             return None
-        dia = int(valor)
+        dia = int(str(valor))   # str() evita que 1.9 vire 1 sem reclamar
         if not 1 <= dia <= 31:
             raise ValueError
         return dia

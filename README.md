@@ -30,6 +30,8 @@ Você define um orçamento mensal por categoria (ex.: Alimentação R$ 300/mês 
 | 📅 **Calendário** | Cada dia com quanto você gastou e se ficou dentro do limite. Clique no dia para ver os lançamentos. Ele acompanha a data de hoje sozinho. |
 | 🔍 **Análises** | Comparação mês a mês (justa: até o mesmo dia), média por categoria contra o orçamento, histórico categoria × mês e "onde mais gasto". |
 | ⬇️ **Exportar CSV** | Baixe os lançamentos (com os filtros da tela) ou o resumo por categoria, prontos para abrir no Excel. |
+| 💾 **Backup** | Backup automático todo dia, backup manual com um clique, download do arquivo, importação de outro computador e restauração segura (o estado atual é guardado antes). |
+| 📱 **Celular** | Layout próprio para tela pequena: menu em faixa no topo, cards em duas colunas e tabelas que rolam para o lado. |
 | 🎨 **Temas** | Claro (roxo), Verde, Roxo escuro e Escuro. Os gráficos trocam de cor junto. |
 
 ---
@@ -55,6 +57,11 @@ Compare este mês com o anterior **até o mesmo dia**, veja a média mensal de c
 Formulário rápido de despesa, receita ou transferência, com parcelas, e a lista filtrável logo abaixo. O botão **Exportar CSV** baixa exatamente o que está filtrado.
 
 ![Lançamentos](docs/imagens/lancamentos.png)
+
+### Backup
+Seus dados ficam num arquivo só (`banco/financeiro.db`), e esta tela cuida de não perdê-lo: um backup automático por dia (guarda os últimos 30), backup manual, **"Fazer e baixar uma cópia"** para guardar no Drive ou no pendrive, importação de backup vindo de outro computador e restauração com um clique.
+
+![Backup](docs/imagens/backup.png)
 
 ### Contas e cartões
 Saldo de cada conta, fatura e limite disponível dos cartões, e o patrimônio líquido no topo.
@@ -85,7 +92,7 @@ python app.py
 
 Abra **http://localhost:5000** no navegador.
 
-O banco `banco/financeiro.db` é criado sozinho na primeira vez, já com as categorias padrão. Ele guarda as suas finanças e **não vai para o git**: para fazer backup, copie esse arquivo.
+O banco `banco/financeiro.db` é criado sozinho na primeira vez, já com as categorias padrão. Ele guarda as suas finanças e **não vai para o git** (nem a pasta `banco/backups/`). Para não perder nada, use a tela **Backup**: o app já faz uma cópia por dia, e o botão "Fazer e baixar uma cópia" gera um arquivo para guardar fora do computador.
 
 ### Primeiros passos
 1. **Contas** → cadastre sua conta (ex.: "Nubank Conta", saldo R$ 200) e seu cartão (ex.: "Nubank Cartão", limite R$ 3.000).
@@ -124,7 +131,8 @@ financeiro/
 ├── banco/
 │   ├── schema.sql         # Tabelas e categorias padrão
 │   ├── conexao.py         # Conexão com o SQLite e migrações automáticas
-│   └── financeiro.db      # Seus dados (criado sozinho, fora do git)
+│   ├── financeiro.db      # Seus dados (criado sozinho, fora do git)
+│   └── backups/           # Cópias de segurança (fora do git)
 ├── servicos/              # Regras de negócio e cálculos (sem HTML)
 │   ├── contas.py          # Saldos, faturas e limites
 │   ├── transacoes.py      # Lançamentos e parcelas
@@ -132,6 +140,8 @@ financeiro/
 │   ├── relatorios.py      # Dados do painel e do calendário
 │   ├── analises.py        # Comparação de meses, médias, histórico, top gastos
 │   ├── exportar.py        # Arquivos CSV (formato do Excel brasileiro)
+│   ├── backup.py          # Backup automático/manual, importar e restaurar
+│   ├── validacao.py       # Regras comuns: números, datas, tamanho dos textos
 │   ├── categorias.py
 │   └── configuracoes.py   # Tema e modo de redistribuição
 ├── rotas/                 # API JSON (Flask Blueprints), chamam servicos/
@@ -161,6 +171,11 @@ Todo o código é **comentado em português, bloco a bloco**, para ser fácil de
 | `GET` | `/api/analises/comparar?mes=&com=&ate_dia=` | Compara dois meses |
 | `GET` | `/api/exportar/lancamentos.csv` | Lançamentos em CSV (mesmos filtros de `/api/transacoes`) |
 | `GET` | `/api/exportar/categorias.csv` | Categoria × mês em CSV |
+| `GET/POST` | `/api/backup` | Lista os backups ou faz um agora |
+| `GET` | `/api/backup/<nome>/baixar` | Baixa um backup |
+| `POST` | `/api/backup/<nome>/restaurar` | Restaura (guarda o estado atual antes) |
+| `DELETE` | `/api/backup/<nome>` | Apaga um backup |
+| `POST` | `/api/backup/importar` | Envia um arquivo `.db` (campo `arquivo`) |
 | `GET/PUT` | `/api/configuracoes` | Tema e preferências |
 
 ---
@@ -168,4 +183,4 @@ Todo o código é **comentado em português, bloco a bloco**, para ser fácil de
 ## 🛣️ Próximos passos
 
 - [x] Análises extras: comparação mês a mês, média por categoria, exportar CSV
-- [ ] Acabamento: mais validações, layout para celular, backup do banco pelo app
+- [x] Acabamento: mais validações, layout para celular, backup do banco pelo app

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{#
+  erro.html
+  Página mostrada quando algo dá errado ao abrir uma PÁGINA
+  (endereço que não existe, erro inesperado...). Quem monta é o app.py.
+#}
+
+{% block titulo %}Erro {{ codigo }}{% endblock %}
+
+{% block conteudo %}
+<section class="painel-box pagina-erro">
+    <strong class="codigo-erro">{{ codigo }}</strong>
+    <h2>{{ mensagem }}</h2>
+    <p class="aviso">Seus dados não foram afetados.</p>
+    <a class="botao-link" href="/">Voltar ao Painel</a>
+</section>
+{% endblock %}

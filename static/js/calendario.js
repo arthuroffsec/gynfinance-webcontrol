@@ -125,6 +125,12 @@ function desenharGrade(dados) {
 }
 
 /** HTML de um quadrado do calendário. */
+/** Valor completo + versão curta (sem "R$" e sem centavos) para tela estreita. */
+function valorDuplo(valor) {
+    const curto = Math.round(valor).toLocaleString("pt-BR");
+    return `<span class="so-largo">${formatarReais(valor)}</span><span class="so-estreito">${curto}</span>`;
+}
+
 function desenharDia(d) {
     const classes = ["dia", `st-${d.status || "neutro"}`];
     if (d.eh_hoje) classes.push("eh-hoje");
@@ -140,9 +146,11 @@ function desenharDia(d) {
     }
 
     // --- Valores do dia ---
-    const gasto = d.despesas > 0 ? `<span class="dia-valor">${formatarReais(d.despesas)}</span>` : "";
+    // Cada valor sai em duas versões: completa ("R$ 1.105,05") e curta ("1.105"),
+    // e o CSS mostra a curta no celular, onde o quadradinho do dia é estreito.
+    const gasto = d.despesas > 0 ? `<span class="dia-valor">${valorDuplo(d.despesas)}</span>` : "";
     const fixa = d.despesas_fixas > 0 ? `<span class="dia-fixa">fixa ${formatarReais(d.despesas_fixas)}</span>` : "";
-    const receita = d.receitas > 0 ? `<span class="dia-receita">+${formatarReais(d.receitas)}</span>` : "";
+    const receita = d.receitas > 0 ? `<span class="dia-receita">+${valorDuplo(d.receitas)}</span>` : "";
     const agendado = d.status === "futuro" && d.despesas > 0 ? '<span class="dia-fixa">agendado</span>' : "";
 
     // Texto para leitores de tela / ao passar o mouse
