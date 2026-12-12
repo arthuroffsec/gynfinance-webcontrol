@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+{#
+  base.html
+  Layout comum a todas as páginas: cabeçalho, menu lateral e área de conteúdo.
+  As outras páginas "estendem" este arquivo e preenchem os blocos:
+    block titulo   -> título da aba
+    block conteudo -> miolo da página
+    block scripts  -> JavaScript específico da página
+  (comentário com chaves+cerquilha é do Jinja: não aparece no HTML final)
+#}
+{# data-tema escolhe o bloco de cores do estilo.css (tema salvo nas configurações) #}
+<html lang="pt-BR" data-tema="{{ tema }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Financeiro{% endblock %} · Financeiro</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilo.css') }}">
+</head>
+<body>
+    <!-- ===== Menu lateral ===== -->
+    <!-- A classe "ativo" é colocada no link da página atual (variável menu_ativo do app.py) -->
+    <nav class="menu">
+        <h1 class="logo">Financeiro</h1>
+        <a href="/"        class="{{ 'ativo' if menu_ativo == 'painel' }}">Painel</a>
+        <a href="/contas"  class="{{ 'ativo' if menu_ativo == 'contas' }}">Contas</a>
+        <a href="/lancamentos" class="{{ 'ativo' if menu_ativo == 'lancamentos' }}">Lançamentos</a>
+        <a href="/orcamento" class="{{ 'ativo' if menu_ativo == 'orcamento' }}">Orçamento</a>
+        <a href="/calendario" class="{{ 'ativo' if menu_ativo == 'calendario' }}">Calendário</a>
+
+        <!-- Seletor de tema, no rodapé do menu (troca na hora e fica salvo) -->
+        <label class="seletor-tema">Tema
+            <select id="seletor-tema">
+                {% for valor, nome in temas.items() %}
+                <option value="{{ valor }}" {{ 'selected' if valor == tema }}>{{ nome }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </nav>
+
+    <!-- ===== Conteúdo da página ===== -->
+    <main class="conteudo">
+        {% block conteudo %}{% endblock %}
+    </main>
+
+    <!-- Funções JS usadas por todas as páginas (formatar R$, chamar a API...) -->
+    <script src="{{ url_for('static', filename='js/comum.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

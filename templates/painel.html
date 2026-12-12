@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{#
+  painel.html
+  Dashboard principal.
+  Partes:
+    1. Filtro de período (vale para tudo abaixo)
+    2. Cards: receitas, despesas, saldo, média por dia, pode gastar hoje
+    3. Avisos de orçamento estourado (se houver)
+    4. Evolução: linha diária (período de 1 mês) ou colunas mensais (vários meses)
+    5. Gasto por categoria (barras ordenadas)
+    6. Orçamento do mês: gasto x limite por categoria
+    7. Maiores gastos
+  Cada gráfico tem "Ver como tabela" com os mesmos números.
+  Toda a lógica está em static/js/painel.js (gráficos com Chart.js).
+#}
+
+{% block titulo %}Painel{% endblock %}
+
+{% block conteudo %}
+<h2>Painel</h2>
+
+<!-- ===== 1. Filtro de período (único, para o painel inteiro) ===== -->
+<form id="form-periodo" class="barra-mes">
+    <label class="campo-modo">Período
+        <select name="periodo">
+            <option value="mes_atual">Este mês</option>
+            <option value="mes_passado">Mês passado</option>
+            <option value="ultimos_30">Últimos 30 dias</option>
+            <option value="ultimos_3m">Últimos 3 meses</option>
+            <option value="ultimos_6m">Últimos 6 meses</option>
+            <option value="ultimos_12m">Últimos 12 meses</option>
+            <option value="ano_atual">Este ano</option>
+            <option value="personalizado">Personalizado…</option>
+        </select>
+    </label>
+    <label class="campo-modo so-personalizado" hidden>De <input type="date" name="data_inicio"></label>
+    <label class="campo-modo so-personalizado" hidden>Até <input type="date" name="data_fim"></label>
+    <span id="texto-periodo" class="aviso"></span>
+</form>
+<p id="msg" class="mensagem erro"></p>
+
+<!-- Tudo abaixo fica meio apagado enquanto recarrega (sem "piscar") -->
+<div id="conteudo-painel">
+
+    <!-- ===== 2. Cards ===== -->
+    <section class="cards">
+        <div class="card"><span>Receitas</span><strong id="kpi-receitas">–</strong></div>
+        <div class="card"><span>Despesas</span><strong id="kpi-despesas">–</strong><small id="kpi-qtd" class="aviso"></small></div>
+        <div class="card"><span>Saldo do período</span><strong id="kpi-saldo">–</strong></div>
+        <div class="card"><span>Média de gasto por dia</span><strong id="kpi-media">–</strong><small id="kpi-media-dias" class="aviso"></small></div>
+        <a class="card destaque card-link" href="/orcamento" id="card-hoje">
+            <span id="kpi-hoje-titulo">Pode gastar hoje</span>
+            <strong id="kpi-hoje">–</strong>
+            <small id="kpi-hoje-detalhe" class="aviso"></small>
+        </a>
+    </section>
+
+    <!-- ===== 3. Avisos ===== -->
+    <section id="avisos-painel" class="lista-avisos" hidden></section>
+
+    <!-- ===== 4. Evolução ===== -->
+    <section class="painel-box">
+        <h3 id="titulo-evolucao">Evolução</h3>
+        <p id="sub-evolucao" class="aviso subtitulo"></p>
+        <div id="legenda-evolucao" class="legenda-grafico"></div>
+        <div class="area-grafico"><canvas id="grafico-evolucao"></canvas></div>
+        <details class="ver-tabela">
+            <summary>Ver como tabela</summary>
+            <div class="tabela-rolagem"><table class="tabela" id="tabela-evolucao"></table></div>
+        </details>
+    </section>
+
+    <div class="grade-2">
+        <!-- ===== 5. Gasto por categoria ===== -->
+        <section class="painel-box">
+            <h3>Gasto por categoria</h3>
+            <p class="aviso subtitulo">Despesas do período, da maior para a menor</p>
+            <div id="barras-categorias" class="barras-ranking"></div>
+        </section>
+
+        <!-- ===== 6. Orçamento do mês ===== -->
+        <section class="painel-box">
+            <h3 id="titulo-orcamento">Orçamento do mês</h3>
+            <p class="aviso subtitulo">Gasto de cada categoria contra o seu limite</p>
+            <div id="medidores-orcamento" class="medidores"></div>
+        </section>
+    </div>
+
+    <!-- ===== 7. Maiores gastos ===== -->
+    <section class="painel-box sem-padding">
+        <h3 class="titulo-tabela">Maiores gastos do período</h3>
+        <table class="tabela">
+            <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="num">Valor</th></tr></thead>
+            <tbody id="corpo-maiores"></tbody>
+        </table>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Chart.js (biblioteca de gráficos) carregada da internet -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/painel.js') }}"></script>
+{% endblock %}

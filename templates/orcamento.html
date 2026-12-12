@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{#
+  orcamento.html
+  Tela de orçamento mensal por categoria.
+  Partes:
+    1. Seletor de mês (‹ mês ›), modo de redistribuição e botões
+    2. Avisos de "negativado" (dia / semana / mês), com botão para cobrir
+    3. Destaque "Hoje você ainda pode gastar"
+    4. Cards do total do mês
+    5. Tabela por categoria (valor planejado editável)
+    6. Remanejamento: mover orçamento de uma categoria para outra + histórico
+  Toda a lógica está em static/js/orcamento.js.
+#}
+
+{% block titulo %}Orçamento{% endblock %}
+
+{% block conteudo %}
+<h2>Orçamento</h2>
+
+<!-- ===== 1. Mês, modo e ações ===== -->
+<section class="barra-mes">
+    <button type="button" class="secundario" id="btn-mes-anterior" title="Mês anterior">‹</button>
+    <input type="month" id="campo-mes">
+    <button type="button" class="secundario" id="btn-mes-seguinte" title="Próximo mês">›</button>
+
+    <label class="campo-modo" title="Para onde vai o que sobra (ou o que passa) do limite de cada dia">
+        Sobra/excesso do dia vai para
+        <select id="campo-modo">
+            <option value="proximo_dia">o próximo dia</option>
+            <option value="semana">o resto da semana</option>
+            <option value="mes">o resto do mês</option>
+        </select>
+    </label>
+
+    <span class="espaco"></span>
+    <button type="button" class="secundario" id="btn-copiar">Copiar do mês anterior</button>
+    <button type="button" id="btn-salvar">Salvar orçamento</button>
+</section>
+<p id="msg" class="mensagem"></p>
+
+<!-- ===== 2. Avisos (preenchidos via JS; some quando não há nenhum) ===== -->
+<section id="lista-avisos" class="lista-avisos" hidden></section>
+
+<!-- ===== 3. Destaque do dia (só no mês atual) ===== -->
+<section id="destaque-hoje" class="destaque-hoje" hidden>
+    <span id="hoje-titulo">Hoje você ainda pode gastar</span>
+    <strong id="hoje-pode">–</strong>
+    <small id="hoje-detalhe"></small>
+</section>
+
+<!-- ===== 4. Cards do total ===== -->
+<section class="cards">
+    <div class="card"><span>Orçamento do mês</span><strong id="tot-mensal">–</strong><small id="tot-divisao" class="aviso"></small></div>
+    <div class="card"><span>Gasto até agora</span><strong id="tot-gasto">–</strong><small id="tot-percentual" class="aviso"></small></div>
+    <div class="card destaque"><span>Ainda tenho</span><strong id="tot-restante">–</strong><small id="tot-dias" class="aviso"></small></div>
+    <div class="card"><span>Esta semana</span><strong id="tot-semana">–</strong><small id="tot-semana-detalhe" class="aviso"></small></div>
+</section>
+
+<!-- ===== 5. Tabela por categoria ===== -->
+<section class="painel-box sem-padding">
+    <table class="tabela tabela-orcamento">
+        <thead>
+            <tr>
+                <th>Categoria</th>
+                <th class="num">Planejado (R$)</th>
+                <th class="num">Remanejado</th>
+                <th class="num">Diário</th>
+                <th class="num">Semana atual</th>
+                <th class="num">Gasto no mês</th>
+                <th class="num">Restante</th>
+                <th>Uso</th>
+                <th class="num">Pode hoje</th>
+            </tr>
+        </thead>
+        <tbody id="corpo-tabela"></tbody>
+        <tfoot id="rodape-tabela"></tfoot>
+    </table>
+</section>
+<p class="aviso legenda" id="legenda-modo"></p>
+<p class="aviso legenda">Marque <b>fixa</b> nas contas de valor fixo (aluguel, internet...): elas contam no mês,
+    mas não entram no limite diário, semanal nem no "pode gastar hoje".</p>
+<p class="aviso legenda">Valores em <span class="negativo">vermelho</span> = negativado. Gasto em categoria sem orçamento: <b id="tot-sem-orc">–</b>.</p>
+
+<!-- ===== 6. Remanejamento ===== -->
+<section class="painel-box" id="caixa-remanejar">
+    <h3>Remanejar orçamento</h3>
+    <p class="aviso">Tire parte do saldo de uma categoria que ainda tem sobra para cobrir outra que estourou. Vale só para este mês.</p>
+    <form id="form-remanejar" class="form-grid">
+        <label>Tirar de
+            <select name="categoria_origem_id"></select>
+        </label>
+        <label>Colocar em
+            <select name="categoria_destino_id"></select>
+        </label>
+        <label>Valor (R$)
+            <input name="valor" type="number" step="0.01" min="0.01" required>
+        </label>
+        <label>Motivo
+            <input name="observacao" placeholder="opcional">
+        </label>
+        <div class="acoes">
+            <button type="submit">Remanejar</button>
+        </div>
+        <p id="msg-remanejar" class="mensagem"></p>
+    </form>
+
+    <!-- Histórico do mês -->
+    <ul id="lista-remanejamentos" class="lista-remanejamentos"></ul>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/orcamento.js') }}"></script>
+{% endblock %}

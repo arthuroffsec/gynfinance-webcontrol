@@ -1,0 +1,14 @@
+O intuito desse projeto é eu conseguir gravar minhas finanças, conseguir organizar o que estou gastando mais 
+Conseguir fazer um orçamento das minhas finanças e saber: o quanto gastei, o quanto eu tenho ainda, E quanto eu posso gastar por dia, para não estourar meu orçamento mensal
+Sendo assim, podendo organizar por categoria, ex:
+alimentação 300R$ por mês, sendo 75 por semana e 10 por dia.
+
+Quero que esses dados sejam gravador em um banco de dados, podendo ser o sqlite, assim estruturando minhas finanças em arquivos
+Também quero que trasem várias deashboards analíticas da minha finanças, gráficos de análise, um calendário mostrando o que gastei em cada dia.
+Juntamente filtrando por período e assim mostrando um gráfico de análise para eu acompanhar.
+
+Quero que a parte de adicionar a receita, seja dinámica
+Ex: usando o cartão de crédito do nubank +3000 de limite. Saldo na conta do nubank +200
+
+monte inicialmente um plano de estruturação desse projeto e suas etapas a serem criadas. Quero que as linhas de códigos sejas documentada, para eu saber o que está acontecendo aquele bloco de código.
+Para assim eu cosneguir orientar melhor o que quero que seja alterado, e para facilitar a leitura do código.

@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{#
+  lancamentos.html
+  Tela para registrar e consultar lançamentos.
+  Partes:
+    1. Formulário (despesa / receita / transferência)
+    2. Filtros (período, tipo, categoria, conta, busca)
+    3. Cards com os totais do que está filtrado
+    4. Tabela de lançamentos
+  Toda a lógica está em static/js/lancamentos.js.
+#}
+
+{% block titulo %}Lançamentos{% endblock %}
+
+{% block conteudo %}
+<h2>Lançamentos</h2>
+
+<!-- ===== 1. Formulário ===== -->
+<section class="painel-box">
+    <h3 id="titulo-form">Novo lançamento</h3>
+
+    <!-- Botões de tipo: escolhem quais campos aparecem -->
+    <div class="seletor-tipo" id="seletor-tipo">
+        <button type="button" data-tipo="despesa" class="ativo">Despesa</button>
+        <button type="button" data-tipo="receita">Receita</button>
+        <button type="button" data-tipo="transferencia">Transferência</button>
+    </div>
+
+    <form id="form-lancamento" class="form-grid">
+        <input type="hidden" name="id">
+        <input type="hidden" name="tipo" value="despesa">
+
+        <label>Data
+            <input name="data" type="date" required>
+        </label>
+        <label class="largo">Descrição
+            <input name="descricao" placeholder="Ex.: Mercado" required>
+        </label>
+        <label>Valor (R$)
+            <input name="valor" type="number" step="0.01" min="0.01" required>
+        </label>
+
+        <!-- Despesa e receita -->
+        <label class="so-categoria">Categoria
+            <select name="categoria_id"></select>
+        </label>
+
+        <!-- Na transferência este campo vira "Conta de origem" -->
+        <label><span id="rotulo-conta">Conta</span>
+            <select name="conta_id"></select>
+        </label>
+
+        <!-- Só transferência -->
+        <label class="so-transferencia">Conta de destino
+            <select name="conta_destino_id"></select>
+        </label>
+
+        <!-- Só despesa e só ao criar (não aparece na edição) -->
+        <label class="so-parcelas">Parcelas
+            <input name="total_parcelas" type="number" min="1" max="120" value="1">
+            <small id="dica-parcelas" class="dica"></small>
+        </label>
+
+        <label class="largo">Observação
+            <input name="observacao" placeholder="opcional">
+        </label>
+
+        <div class="acoes">
+            <button type="submit">Salvar</button>
+            <button type="button" id="btn-cancelar" class="secundario" hidden>Cancelar edição</button>
+        </div>
+        <p id="msg-form" class="mensagem"></p>
+    </form>
+</section>
+
+<!-- ===== 2. Filtros ===== -->
+<section class="painel-box">
+    <form id="form-filtros" class="form-grid filtros">
+        <label>Período
+            <select name="periodo">
+                <option value="mes_atual">Este mês</option>
+                <option value="mes_passado">Mês passado</option>
+                <option value="ultimos_30">Últimos 30 dias</option>
+                <option value="ultimos_3m">Últimos 3 meses</option>
+                <option value="ultimos_6m">Últimos 6 meses</option>
+                <option value="ano_atual">Este ano</option>
+                <option value="tudo">Tudo</option>
+                <option value="personalizado">Personalizado…</option>
+            </select>
+        </label>
+        <label class="so-personalizado">De
+            <input name="data_inicio" type="date">
+        </label>
+        <label class="so-personalizado">Até
+            <input name="data_fim" type="date">
+        </label>
+        <label>Tipo
+            <select name="tipo">
+                <option value="">Todos</option>
+                <option value="despesa">Despesas</option>
+                <option value="receita">Receitas</option>
+                <option value="transferencia">Transferências</option>
+            </select>
+        </label>
+        <label>Categoria
+            <select name="categoria_id"><option value="">Todas</option></select>
+        </label>
+        <label>Conta
+            <select name="conta_id"><option value="">Todas</option></select>
+        </label>
+        <label>Buscar
+            <input name="busca" placeholder="descrição…">
+        </label>
+    </form>
+</section>
+
+<!-- ===== 3. Totais do filtro ===== -->
+<section class="cards">
+    <div class="card"><span>Receitas</span><strong id="total-receitas" class="positivo">–</strong></div>
+    <div class="card"><span>Despesas</span><strong id="total-despesas" class="negativo">–</strong></div>
+    <div class="card destaque"><span>Saldo do período</span><strong id="total-saldo">–</strong></div>
+    <div class="card"><span>Lançamentos</span><strong id="total-qtd">–</strong></div>
+</section>
+
+<!-- ===== 4. Tabela ===== -->
+<section class="painel-box sem-padding">
+    <table class="tabela">
+        <thead>
+            <tr>
+                <th>Data</th>
+                <th>Descrição</th>
+                <th>Categoria</th>
+                <th>Conta</th>
+                <th class="num">Valor</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody id="corpo-tabela"></tbody>
+    </table>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/lancamentos.js') }}"></script>
+{% endblock %}

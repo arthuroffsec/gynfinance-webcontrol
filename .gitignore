@@ -1,0 +1,4 @@
+# O banco de dados tem suas finanças reais: não vai para o git.
+banco/financeiro.db
+__pycache__/
+*.pyc

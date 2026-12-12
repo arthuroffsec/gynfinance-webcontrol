@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{#
+  contas.html
+  Tela de cadastro dinâmico de contas e cartões.
+  Partes:
+    1. Cards de resumo (total em contas, faturas, limite livre, líquido)
+    2. Formulário para adicionar/editar conta
+    3. Lista de contas (preenchida pelo static/js/contas.js)
+#}
+
+{% block titulo %}Contas{% endblock %}
+
+{% block conteudo %}
+<h2>Contas e cartões</h2>
+
+<!-- ===== 1. Cards de resumo (valores preenchidos via JS) ===== -->
+<section class="cards">
+    <div class="card"><span>Saldo em contas</span><strong id="resumo-contas">–</strong></div>
+    <div class="card"><span>Faturas em aberto</span><strong id="resumo-faturas">–</strong></div>
+    <div class="card"><span>Limite disponível</span><strong id="resumo-limite">–</strong></div>
+    <div class="card destaque"><span>Líquido (contas − faturas)</span><strong id="resumo-liquido">–</strong></div>
+</section>
+
+<!-- ===== 2. Formulário ===== -->
+<!-- O campo oculto "id" fica vazio ao criar e preenchido ao editar -->
+<section class="painel-box">
+    <h3 id="titulo-form">Nova conta</h3>
+    <form id="form-conta" class="form-grid">
+        <input type="hidden" name="id">
+
+        <label>Nome
+            <input name="nome" placeholder="Ex.: Nubank Conta" required>
+        </label>
+
+        <label>Tipo
+            <select name="tipo">
+                <option value="corrente">Conta corrente</option>
+                <option value="credito">Cartão de crédito</option>
+                <option value="dinheiro">Dinheiro</option>
+                <option value="investimento">Investimento</option>
+            </select>
+        </label>
+
+        <!-- Aparece só para contas que NÃO são cartão -->
+        <label class="so-conta">Saldo atual (R$)
+            <input name="saldo_inicial" type="number" step="0.01" placeholder="200,00">
+        </label>
+
+        <!-- Aparecem só para cartão de crédito -->
+        <label class="so-cartao">Limite (R$)
+            <input name="limite" type="number" step="0.01" placeholder="3000,00">
+        </label>
+        <label class="so-cartao">Dia de fechamento
+            <input name="dia_fechamento" type="number" min="1" max="31">
+        </label>
+        <label class="so-cartao">Dia de vencimento
+            <input name="dia_vencimento" type="number" min="1" max="31">
+        </label>
+
+        <div class="acoes">
+            <button type="submit">Salvar</button>
+            <button type="button" id="btn-cancelar" class="secundario" hidden>Cancelar edição</button>
+        </div>
+        <p id="msg-form" class="mensagem"></p>
+    </form>
+</section>
+
+<!-- ===== 3. Lista de contas ===== -->
+<section id="lista-contas" class="lista-contas"></section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/contas.js') }}"></script>
+{% endblock %}

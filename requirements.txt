@@ -1,0 +1,3 @@
+# Bibliotecas externas que o projeto precisa.
+# Instale com:  pip install -r requirements.txt
+flask>=3.0

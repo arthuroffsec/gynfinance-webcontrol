@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{#
+  calendario.html
+  Calendário do mês com o gasto de cada dia.
+  Partes:
+    1. Seletor de mês (‹ mês › + botão "Hoje")
+    2. Resumo do mês (até hoje)
+    3. Grade do mês (segunda a domingo), um quadrado por dia
+    4. Detalhe do dia clicado: lançamentos daquele dia
+  Toda a lógica está em static/js/calendario.js.
+#}
+
+{% block titulo %}Calendário{% endblock %}
+
+{% block conteudo %}
+<h2>Calendário</h2>
+
+<!-- ===== 1. Mês ===== -->
+<section class="barra-mes">
+    <button type="button" class="secundario" id="btn-mes-anterior" title="Mês anterior">‹</button>
+    <input type="month" id="campo-mes">
+    <button type="button" class="secundario" id="btn-mes-seguinte" title="Próximo mês">›</button>
+    <button type="button" class="secundario" id="btn-hoje">Hoje</button>
+    <span id="texto-hoje" class="aviso"></span>
+</section>
+<p id="msg" class="mensagem erro"></p>
+
+<!-- ===== 2. Resumo ===== -->
+<section class="cards">
+    <div class="card"><span>Gasto no mês</span><strong id="res-despesas">–</strong><small id="res-dias" class="aviso"></small></div>
+    <div class="card"><span>Média por dia</span><strong id="res-media">–</strong><small id="res-media-detalhe" class="aviso"></small></div>
+    <div class="card"><span>Dias dentro do limite</span><strong id="res-ok">–</strong><small id="res-estourados" class="aviso"></small></div>
+    <div class="card"><span>Dia mais caro</span><strong id="res-mais-caro">–</strong><small id="res-mais-caro-data" class="aviso"></small></div>
+</section>
+
+<div class="layout-calendario">
+    <!-- ===== 3. Grade ===== -->
+    <section class="painel-box">
+        <!-- Legenda: cor + ícone + texto (a cor nunca aparece sozinha) -->
+        <div class="legenda-calendario">
+            <span><i class="amostra st-ok"></i>✓ dentro do limite</span>
+            <span><i class="amostra st-estourou"></i>⚠ passou do limite</span>
+            <span><i class="amostra st-hoje"></i>hoje</span>
+            <span class="aviso">fixas (aluguel...) aparecem à parte e não contam no limite</span>
+        </div>
+
+        <div class="grade-calendario" id="grade-calendario" role="grid" aria-label="Calendário do mês">
+            <!-- Cabeçalho dos dias da semana -->
+            <div class="dia-semana">seg</div><div class="dia-semana">ter</div><div class="dia-semana">qua</div>
+            <div class="dia-semana">qui</div><div class="dia-semana">sex</div><div class="dia-semana">sáb</div>
+            <div class="dia-semana">dom</div>
+            <!-- Os dias são inseridos aqui pelo JS -->
+        </div>
+        <p class="aviso legenda" id="legenda-modo"></p>
+    </section>
+
+    <!-- ===== 4. Detalhe do dia ===== -->
+    <aside class="painel-box detalhe-dia" id="detalhe-dia">
+        <h3 id="detalhe-titulo">Escolha um dia</h3>
+        <div id="detalhe-resumo" class="aviso">Clique num dia do calendário para ver os lançamentos.</div>
+        <ul id="detalhe-lista" class="detalhe-lista"></ul>
+        <a id="detalhe-lancar" class="botao-link" href="/lancamentos" hidden>+ Lançar neste dia</a>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/calendario.js') }}"></script>
+{% endblock %}
