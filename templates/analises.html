@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{#
+  analises.html
+  Análises extras.
+  Partes:
+    1. Comparação mês a mês (filtro próprio: mês A x mês B, "até o mesmo dia")
+    2. Filtro de período (vale para as partes 3 a 5) + botões de exportar CSV
+    3. Média por categoria (total, média/mês, média/dia, ticket médio x orçamento)
+    4. Histórico: categoria x mês (cor mais forte = mês mais caro daquela categoria)
+    5. Top gastos: maiores lançamentos e "onde mais gasto" (por descrição)
+  Toda a lógica está em static/js/analises.js (sem bibliotecas de gráfico: HTML puro).
+#}
+
+{% block titulo %}Análises{% endblock %}
+
+{% block conteudo %}
+<h2>Análises</h2>
+
+<!-- ===== 1. Comparação mês a mês ===== -->
+<section class="painel-box" id="caixa-comparacao">
+    <h3>Comparação mês a mês</h3>
+    <form id="form-comparar" class="barra-mes">
+        <label class="campo-modo sem-margem">Mês <input type="month" name="mes" required></label>
+        <label class="campo-modo">comparar com <input type="month" name="com" required></label>
+        <label class="campo-modo marcar">
+            <input type="checkbox" name="mesmo_dia">
+            <span id="texto-mesmo-dia">só até o mesmo dia</span>
+        </label>
+    </form>
+    <p id="msg-comparar" class="mensagem erro"></p>
+
+    <div id="conteudo-comparacao">
+        <!-- Cards: valor do mês A, valor do mês B e a diferença -->
+        <div class="cards cards-comparacao">
+            <div class="card"><span>Despesas</span><strong id="cmp-despesas">–</strong><small id="cmp-despesas-dif"></small></div>
+            <div class="card"><span>Receitas</span><strong id="cmp-receitas">–</strong><small id="cmp-receitas-dif"></small></div>
+            <div class="card"><span>Saldo</span><strong id="cmp-saldo">–</strong><small id="cmp-saldo-dif"></small></div>
+        </div>
+
+        <!-- Legenda: as duas cores das barras -->
+        <div class="legenda-grafico">
+            <span><i class="cor-mes-a"></i><b id="legenda-a">Mês</b></span>
+            <span><i class="cor-mes-b"></i><b id="legenda-b">Comparado</b></span>
+        </div>
+        <!-- Uma linha por categoria: duas barras (A em cima, B embaixo) + diferença -->
+        <div id="barras-comparacao" class="barras-comparacao"></div>
+
+        <details class="ver-tabela">
+            <summary>Ver como tabela</summary>
+            <div class="tabela-rolagem"><table class="tabela" id="tabela-comparacao"></table></div>
+        </details>
+    </div>
+</section>
+
+<!-- ===== 2. Período (partes 3 a 5) + exportar ===== -->
+<form id="form-periodo" class="barra-mes barra-periodo">
+    <label class="campo-modo sem-margem">Período
+        <select name="periodo">
+            <option value="ultimos_3m">Últimos 3 meses</option>
+            <option value="ultimos_6m" selected>Últimos 6 meses</option>
+            <option value="ultimos_12m">Últimos 12 meses</option>
+            <option value="ano_atual">Este ano</option>
+            <option value="mes_atual">Este mês</option>
+            <option value="personalizado">Personalizado…</option>
+        </select>
+    </label>
+    <label class="campo-modo so-personalizado" hidden>De <input type="date" name="data_inicio"></label>
+    <label class="campo-modo so-personalizado" hidden>Até <input type="date" name="data_fim"></label>
+    <span id="texto-periodo" class="aviso"></span>
+    <span class="espaco"></span>
+    <!-- Os links recebem as datas do período pelo analises.js -->
+    <a class="botao-link secundario" id="exportar-lancamentos" href="#" download>⬇ Lançamentos (CSV)</a>
+    <a class="botao-link secundario" id="exportar-categorias" href="#" download>⬇ Categorias por mês (CSV)</a>
+</form>
+<p id="msg" class="mensagem erro"></p>
+
+<!-- Tudo abaixo fica meio apagado enquanto recarrega -->
+<div id="conteudo-analises">
+
+    <!-- ===== 3. Média por categoria ===== -->
+    <section class="painel-box sem-padding">
+        <h3 class="titulo-tabela">Média por categoria</h3>
+        <p id="sub-medias" class="aviso subtitulo recuo"></p>
+        <div class="rolagem-horizontal">
+        <table class="tabela" id="tabela-medias">
+            <thead>
+                <tr>
+                    <th>Categoria</th>
+                    <th class="num">Total</th>
+                    <th class="num">Média por mês</th>
+                    <th class="num">Média por dia</th>
+                    <th class="num">Lançamentos</th>
+                    <th class="num">Valor médio</th>
+                    <th class="num">Orçamento</th>
+                    <th>Média x orçamento</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        </div>
+    </section>
+
+    <!-- ===== 4. Histórico categoria x mês ===== -->
+    <section class="painel-box sem-padding">
+        <h3 class="titulo-tabela">Gasto por categoria, mês a mês</h3>
+        <p class="aviso subtitulo recuo">
+            Em cada linha, quanto mais forte a cor, mais caro foi aquele mês para a categoria.
+            Mês atual ainda em andamento marcado com *.
+        </p>
+        <div class="rolagem-horizontal">
+            <table class="tabela tabela-historico" id="tabela-historico"></table>
+        </div>
+    </section>
+
+    <!-- ===== 5. Top gastos ===== -->
+    <div class="grade-2">
+        <section class="painel-box sem-padding">
+            <div class="titulo-com-acao">
+                <h3>Maiores lançamentos</h3>
+                <label class="campo-modo">Mostrar
+                    <select id="campo-limite">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                    </select>
+                </label>
+            </div>
+            <div class="rolagem-horizontal">
+            <table class="tabela" id="tabela-maiores">
+                <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="num">Valor</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            </div>
+        </section>
+
+        <section class="painel-box">
+            <h3>Onde mais gasto</h3>
+            <p class="aviso subtitulo">Lançamentos com a mesma descrição somados (ex.: todas as idas ao "Mercado")</p>
+            <div id="barras-descricao" class="barras-ranking"></div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/analises.js') }}"></script>
+{% endblock %}

@@ -13,8 +13,8 @@ O que este arquivo faz:
 from flask import Flask, render_template
 
 from banco.conexao import inicializar_banco
-from rotas import (api_categorias, api_configuracoes, api_contas, api_orcamento,
-                   api_relatorios, api_transacoes)
+from rotas import (api_analises, api_categorias, api_configuracoes, api_contas,
+                   api_exportar, api_orcamento, api_relatorios, api_transacoes)
 from servicos import configuracoes
 
 # --- 1. Cria o app ---
@@ -31,6 +31,8 @@ app.register_blueprint(api_transacoes.bp)
 app.register_blueprint(api_orcamento.bp)
 app.register_blueprint(api_relatorios.bp)
 app.register_blueprint(api_configuracoes.bp)
+app.register_blueprint(api_analises.bp)
+app.register_blueprint(api_exportar.bp)
 
 
 # --- Variáveis disponíveis em TODOS os templates (usadas no base.html) ---
@@ -76,6 +78,12 @@ def pagina_orcamento():
 def pagina_calendario():
     """Calendário do mês com o gasto de cada dia."""
     return render_template("calendario.html", menu_ativo="calendario")
+
+
+@app.get("/analises")
+def pagina_analises():
+    """Comparação entre meses, médias por categoria, histórico e top gastos."""
+    return render_template("analises.html", menu_ativo="analises")
 
 
 # --- Inicia o servidor só quando o arquivo é executado diretamente ---

@@ -28,6 +28,8 @@ Você define um orçamento mensal por categoria (ex.: Alimentação R$ 300/mês 
 | 📌 **Categorias fixas** | Aluguel e contas mensais contam no mês, mas não derrubam o seu limite diário. |
 | 📊 **Painel** | Receitas, despesas, saldo, média diária, gasto acumulado contra o ritmo do orçamento, ranking por categoria e maiores gastos, com filtro de período. |
 | 📅 **Calendário** | Cada dia com quanto você gastou e se ficou dentro do limite. Clique no dia para ver os lançamentos. Ele acompanha a data de hoje sozinho. |
+| 🔍 **Análises** | Comparação mês a mês (justa: até o mesmo dia), média por categoria contra o orçamento, histórico categoria × mês e "onde mais gasto". |
+| ⬇️ **Exportar CSV** | Baixe os lançamentos (com os filtros da tela) ou o resumo por categoria, prontos para abrir no Excel. |
 | 🎨 **Temas** | Claro (roxo), Verde, Roxo escuro e Escuro. Os gráficos trocam de cor junto. |
 
 ---
@@ -44,8 +46,13 @@ Verde = dia dentro do limite, vermelho = passou do limite. O dia de hoje fica de
 
 ![Calendário](docs/imagens/calendario.png)
 
+### Análises
+Compare este mês com o anterior **até o mesmo dia**, veja a média mensal de cada categoria contra o orçamento, o histórico mês a mês (cor mais forte = mês mais caro) e onde o dinheiro mais vai.
+
+![Análises](docs/imagens/analises.png)
+
 ### Lançamentos
-Formulário rápido de despesa, receita ou transferência, com parcelas, e a lista filtrável logo abaixo.
+Formulário rápido de despesa, receita ou transferência, com parcelas, e a lista filtrável logo abaixo. O botão **Exportar CSV** baixa exatamente o que está filtrado.
 
 ![Lançamentos](docs/imagens/lancamentos.png)
 
@@ -123,6 +130,8 @@ financeiro/
 │   ├── transacoes.py      # Lançamentos e parcelas
 │   ├── orcamento.py       # Diário, semanal, modos de redistribuição e avisos
 │   ├── relatorios.py      # Dados do painel e do calendário
+│   ├── analises.py        # Comparação de meses, médias, histórico, top gastos
+│   ├── exportar.py        # Arquivos CSV (formato do Excel brasileiro)
 │   ├── categorias.py
 │   └── configuracoes.py   # Tema e modo de redistribuição
 ├── rotas/                 # API JSON (Flask Blueprints), chamam servicos/
@@ -148,11 +157,15 @@ Todo o código é **comentado em português, bloco a bloco**, para ser fácil de
 | `POST/DELETE` | `/api/orcamento/remanejar` | Remaneja entre categorias ou desfaz |
 | `GET` | `/api/relatorios/painel` | Dados do painel (`data_inicio`, `data_fim`) |
 | `GET` | `/api/relatorios/calendario?mes=` | Dados do calendário |
+| `GET` | `/api/analises` | Médias, histórico e top gastos (`data_inicio`, `data_fim`, `limite`) |
+| `GET` | `/api/analises/comparar?mes=&com=&ate_dia=` | Compara dois meses |
+| `GET` | `/api/exportar/lancamentos.csv` | Lançamentos em CSV (mesmos filtros de `/api/transacoes`) |
+| `GET` | `/api/exportar/categorias.csv` | Categoria × mês em CSV |
 | `GET/PUT` | `/api/configuracoes` | Tema e preferências |
 
 ---
 
 ## 🛣️ Próximos passos
 
-- [ ] Análises extras: comparação mês a mês, média por categoria, exportar CSV
+- [x] Análises extras: comparação mês a mês, média por categoria, exportar CSV
 - [ ] Acabamento: mais validações, layout para celular, backup do banco pelo app

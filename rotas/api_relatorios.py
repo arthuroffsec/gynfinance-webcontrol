@@ -20,9 +20,10 @@ from servicos.orcamento import mes_valido
 bp = Blueprint("api_relatorios", __name__, url_prefix="/api/relatorios")
 
 
-def _periodo():
+def ler_periodo():
     """
     Lê data_inicio/data_fim da URL. Sem datas, usa o mês atual inteiro.
+    Também usada por api_analises.py e api_exportar.py.
     Retorna (inicio, fim, None) ou (None, None, "mensagem de erro").
     """
     hoje = date.today()
@@ -53,7 +54,7 @@ def calendario():
 @bp.get("/painel")
 def painel():
     """Dados completos do painel para o período pedido."""
-    inicio, fim, erro = _periodo()
+    inicio, fim, erro = ler_periodo()
     if erro:
         return jsonify({"erro": erro}), 400
     return jsonify(servico.painel(inicio, fim))

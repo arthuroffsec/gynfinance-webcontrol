@@ -4,7 +4,7 @@
  *   1. Variáveis (cores)   2. Layout (menu + conteúdo)   3. Cards
  *   4. Formulários         5. Lista de contas            6. Lançamentos
  *   7. Orçamento           8. Painel                     9. Calendário
- *   10. Utilitários
+ *   9b. Análises           10. Utilitários
  */
 
 /* ===== 1. Variáveis e TEMAS =====
@@ -157,7 +157,7 @@ body {
 .menu a.ativo { background: var(--primaria); color: var(--primaria-texto); }
 .menu .em-breve { color: var(--texto-suave); opacity: .6; cursor: default; }
 
-.conteudo { flex: 1; padding: 28px 36px; max-width: 1200px; }
+.conteudo { flex: 1; min-width: 0; padding: 28px 36px; max-width: 1200px; }   /* min-width: 0 = tabelas largas rolam por dentro, sem empurrar a página */
 h2 { margin-top: 0; }
 
 /* ===== 3. Cards de resumo ===== */
@@ -448,6 +448,70 @@ button.link.perigo { color: var(--negativo); }
 @media (max-width: 720px) {
     .dia { min-height: 64px; padding: 4px; font-size: 10px; }
     .dia-status, .dia-fixa { display: none; }
+}
+
+/* ===== 9b. Análises ===== */
+
+/* Ajustes da barra de filtros */
+.campo-modo.sem-margem { margin-left: 0; }
+.campo-modo.marcar { cursor: pointer; }
+.campo-modo.marcar input:disabled + span { opacity: .7; }
+.barra-periodo { margin: 22px 0 6px; }
+.botao-link.secundario { background: var(--superficie); color: var(--texto); border: 1px solid var(--borda); font-size: 13px; padding: 7px 12px; }
+.botao-link.secundario:hover { background: var(--superficie-2); }
+
+/* Recarregando: conteúdo antigo meio apagado */
+#conteudo-comparacao, #conteudo-analises { transition: opacity .15s; }
+#conteudo-comparacao.carregando, #conteudo-analises.carregando { opacity: .5; pointer-events: none; }
+
+/* Cards da comparação (dentro da caixa, sem sombra extra) */
+.cards-comparacao { margin: 6px 0 16px; }
+.cards-comparacao .card { background: var(--superficie-2); }
+
+/* Cores das duas barras: mês escolhido = série 1; mês comparado = cinza de referência */
+.cor-mes-a { background: var(--serie-1); }
+.cor-mes-b { background: var(--referencia); }
+.legenda-grafico b { font-weight: 500; }
+
+/* Uma linha por categoria: nome | duas barras | valores | diferença */
+.barras-comparacao { display: flex; flex-direction: column; gap: 12px; }
+.comparacao-linha { display: grid; grid-template-columns: 130px 1fr 110px 170px; align-items: center; gap: 12px; font-size: 14px; }
+.comparacao-barras { display: flex; flex-direction: column; gap: 2px; }   /* 2px de respiro entre as barras */
+.comparacao-barras > span { display: block; height: 8px; min-width: 2px; border-radius: 0 4px 4px 0; }
+.comparacao-barras .barra-a { background: var(--serie-1); }
+.comparacao-barras .barra-b { background: var(--referencia); }
+.comparacao-valores { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.25; }
+.comparacao-valores small { display: block; color: var(--texto-suave); }
+.comparacao-dif { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Tabelas com título dentro da caixa sem padding */
+.recuo { padding: 0 18px; }
+.titulo-com-acao { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 6px; }
+.titulo-com-acao h3 { margin: 0; }
+.estado-ok { color: var(--ok-texto); }
+
+/* Histórico: rola para o lado se tiver muitos meses; 1ª coluna fica parada */
+.rolagem-horizontal { overflow-x: auto; }
+.tabela-historico th, .tabela-historico td { padding: 9px 12px; }
+.tabela-historico .col-fixa { position: sticky; left: 0; background: var(--superficie); white-space: nowrap; z-index: 1; }
+.tabela-historico tfoot th { border-top: 2px solid var(--borda); color: var(--texto); font-size: 13px; text-transform: none; }
+.tabela-historico .mes-futuro { opacity: .6; }
+/* Célula "de calor": a cor da série misturada com transparente, na força calculada no JS */
+.celula-calor { background: color-mix(in srgb, var(--serie-1) var(--forca), transparent); }
+
+/* "Onde mais gasto": nome com a contagem embaixo */
+.ranking-descricao { grid-template-columns: 150px 1fr auto; }
+.ranking-descricao .ranking-nome small { display: block; font-size: 12px; }
+
+/* Tela estreita: nome + valores em cima, barras e diferença embaixo */
+@media (max-width: 900px) {
+    .comparacao-linha { grid-template-columns: 1fr auto; gap: 4px 12px; }
+    .comparacao-barras { grid-column: 1 / -1; grid-row: 2; }
+    .comparacao-dif { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+    .barra-periodo .espaco { display: none; }
+    .cards-comparacao { grid-template-columns: 1fr; }
 }
 
 /* ===== 10. Utilitários ===== */

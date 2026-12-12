@@ -211,6 +211,8 @@ function montarUrlFiltros() {
 
     // Remove filtros vazios e monta "?chave=valor&..."
     const parametros = new URLSearchParams(Object.entries(filtros).filter(([, v]) => v));
+    // O botão "Exportar CSV" baixa exatamente o mesmo filtro
+    document.getElementById("exportar-csv").href = `/api/exportar/lancamentos.csv?${parametros}`;
     return `/api/transacoes?${parametros}`;
 }
 
