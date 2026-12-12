@@ -1,4 +1,4 @@
-# 💸 gynfinance-webcontrol
+# 💸 GYN Finances
 
 **Controle de finanças pessoais que responde a pergunta que importa: _quanto eu ainda posso gastar hoje?_**
 
