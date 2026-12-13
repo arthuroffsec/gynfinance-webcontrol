@@ -213,6 +213,22 @@ function corDoTema(variavel) {
     return getComputedStyle(document.documentElement).getPropertyValue(variavel).trim();
 }
 
+/**
+ * Ícone da aba (favicon) com o G da marca nas cores do tema atual
+ * (--logo-fundo e --logo-g do estilo.css). O desenho do G vem do símbolo
+ * #logo-g do base.html, então existe um lugar só para mudar a marca.
+ */
+function atualizarFavicon() {
+    const link = document.getElementById("favicon");
+    const desenho = document.querySelector("#logo-g path")?.getAttribute("d");
+    if (!link || !desenho) return;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` +
+        `<rect width="100" height="100" rx="22" fill="${corDoTema("--logo-fundo")}"/>` +
+        `<path transform="translate(29.1 19) scale(.62)" fill="${corDoTema("--logo-g")}" d="${desenho}"/></svg>`;
+    link.href = "data:image/svg+xml," + encodeURIComponent(svg);
+}
+atualizarFavicon();
+
 /* ===================================================================
  * TEMA: ao escolher no seletor do menu, troca as cores na hora,
  * salva no banco e avisa as telas (evento "tema-alterado") para
@@ -226,6 +242,7 @@ document.getElementById("seletor-tema")?.addEventListener("change", async (event
     clearTimeout(raiz._fimTroca);
     raiz._fimTroca = setTimeout(() => raiz.classList.remove("trocando-tema"), 350);
     raiz.dataset.tema = tema;                              // troca as cores imediatamente
+    atualizarFavicon();
     document.dispatchEvent(new CustomEvent("tema-alterado", { detail: tema }));
     try {
         await chamarApi("/api/configuracoes/tema", "PUT", { valor: tema });   // salva

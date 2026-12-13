@@ -13,7 +13,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>{% block titulo %}Financeiro{% endblock %} · Financeiro</title>
+    <title>{% block titulo %}Painel{% endblock %} · GynFinances</title>
+    <!-- Ícone da aba: o G da marca. O comum.js redesenha nas cores do tema escolhido. -->
+    <link rel="icon" id="favicon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/estilo.css') }}">
 </head>
 <body>
@@ -23,7 +25,8 @@
       A cor vem do texto em volta (currentColor) e o traço do CSS (.icone).
     #}
     <svg xmlns="http://www.w3.org/2000/svg" class="sprite-icones" aria-hidden="true">
-        <symbol id="i-moeda" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/></symbol>
+        {# Marca GynFinances: o G fraktur itálico, preenchido com a cor do texto em volta (currentColor) #}
+        <symbol id="logo-g" viewBox="0 0 67.4 100"><path d="M17.7 0 L22.3 0.5 L25.6 1.4 L35.3 4.4 L39 5.9 L60.1 4.3 L61 5.3 L61.7 9.9 L61.5 15.8 L60.1 22.5 L57.5 28.3 L54.4 32.5 L52.7 33.7 L48.9 33.2 L42.5 30.7 L36.1 27.5 L29.4 23 L28.6 22.9 L27.5 24 L27.2 26.4 L27.6 36.3 L26.9 52.8 L26 65.2 L24.7 76.6 L24.8 79.9 L25.4 80.5 L26.3 80.5 L30.4 78 L36.7 73.2 L43.2 67 L40.2 53.3 L39.9 47.4 L40.5 46.5 L46.9 45.2 L52.6 45.1 L56.4 45.6 L59.9 46.7 L64.1 49.1 L67.3 52 L67.4 54.1 L62 66.7 L65.8 95.6 L65.7 96.8 L64.8 97.9 L59.9 99.8 L54.1 100 L48.6 99.1 L43.5 96.6 L42.6 95.2 L44.5 78.9 L44.3 77.8 L43.5 77.3 L42.3 78.2 L35.3 90.9 L30.3 96.7 L26.1 99.3 L23.1 100 L19.9 99.3 L11.3 94.2 L7 90.3 L5.2 86.3 L2.6 43.4 L0 17 L1.5 13.1 L3.5 10.3 L5.5 8.2 L11.3 3.5Z"/></symbol>
         <symbol id="i-painel" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
         <symbol id="i-contas" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
         <symbol id="i-lancamentos" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
@@ -45,7 +48,11 @@
          e barra de ícones fixa embaixo (os links). -->
     <nav class="menu">
         <div class="menu-marca">
-            <h1 class="logo"><svg class="icone"><use href="#i-moeda"/></svg>Financeiro</h1>
+            <!-- Marca: selo com o G + nome espaçado (cores em --logo-fundo / --logo-g, por tema) -->
+            <a href="/" class="logo" aria-label="GynFinances, ir para o Painel">
+                <span class="logo-selo"><svg class="logo-g" viewBox="0 0 67.4 100"><use href="#logo-g"/></svg></span>
+                <span class="logo-nome">GYNFINANCES</span>
+            </a>
             <!-- Seletor de tema (troca na hora e fica salvo) -->
             <label class="seletor-tema"><span>Tema</span>
                 <select id="seletor-tema" aria-label="Tema">

@@ -49,6 +49,8 @@
     --sombra-1: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
     --sombra-2: 0 6px 16px rgba(16, 24, 40, .10), 0 2px 4px rgba(16, 24, 40, .06);
     --transicao: .18s ease;
+    /* marca GynFinances: selo (fundo) + G. Paleta da marca: roxo #8b5cf6, roxo noite #150c24 */
+    --logo-fundo: #150c24;  --logo-g: #8b5cf6;  --logo-borda: transparent;
     --fonte: "Segoe UI Variable Text", "Segoe UI Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -69,17 +71,21 @@
     --ok-fundo: #e3f4e8;      --ok-fundo-2: #f0f9f2;    --ok-texto: #155f35;
     --destaque-ok: #17834a;   --destaque-ruim: #cf3f3f;
     --trilho: #dcebe1;
+    /* marca: G verde num selo "verde noite" */
+    --logo-fundo: #0c1f14;  --logo-g: #3ccf85;
 }
 
-/* --- Tema ROXO ESCURO --- */
+/* --- Tema ROXO ESCURO (o da marca: preto + roxo noite + roxo) --- */
 [data-tema="roxo-escuro"] {
     color-scheme: dark;
-    --fundo: #120e1c;
-    --superficie: #1d1730;
-    --superficie-2: #282040;
-    --texto: #ece8f6;
-    --texto-suave: #a59dbb;
-    --borda: #342a4e;
+    --fundo: #0a0710;
+    --superficie: #150c24;             /* "roxo noite" da marca */
+    --superficie-2: #20143a;
+    --texto: #f1eef8;
+    --texto-suave: #a99cc4;
+    --borda: #2e2148;
+    /* marca: G roxo no selo preto (versão "base") */
+    --logo-fundo: #000000;  --logo-g: #8b5cf6;  --logo-borda: #2e2148;
     --primaria: #8b5cf6;
     --primaria-texto: #ffffff;
     --primaria-suave: rgba(139, 92, 246, .35);
@@ -91,7 +97,7 @@
     --atencao-texto: #f5c451;
     --destaque-ok: #1f7a4a;   --destaque-ruim: #a83232;
     --serie-1: #338ced;  --serie-2: #e76624;  --referencia: #9c9c9c;
-    --grade: #2e2645;    --eixo: #463b63;     --trilho: #2a2a52;
+    --grade: #261a3d;    --eixo: #3e2f5e;     --trilho: #241a40;
     --sombra-1: 0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px rgba(0, 0, 0, .25);
     --sombra-2: 0 8px 20px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .30);
 }
@@ -105,6 +111,8 @@
     --texto: #efefef;
     --texto-suave: #9c9c9c;
     --borda: #303030;
+    /* marca: G branco no selo preto (neutro, combina com o cinza) */
+    --logo-fundo: #000000;  --logo-g: #f1eef8;  --logo-borda: #303030;
     --primaria: #3b7ddd;
     --primaria-texto: #ffffff;
     --primaria-suave: rgba(59, 125, 221, .35);
@@ -167,17 +175,24 @@ body {
 .menu-marca { display: contents; }
 .menu-links { display: flex; flex-direction: column; gap: 2px; }
 
+/* Marca GynFinances: selo com o G + nome em caixa alta espaçada */
 .logo {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 19px; font-weight: 700; letter-spacing: -.02em;
-    margin: 0 6px 22px; color: var(--texto);
+    display: flex; align-items: center; gap: 12px;
+    margin: 0 4px 24px; text-decoration: none; color: var(--texto);
 }
-.logo .icone {
-    width: 34px; height: 34px; padding: 7px; border-radius: 10px;
-    color: var(--primaria-texto); stroke-width: 2.2;
-    background: linear-gradient(135deg, var(--primaria), color-mix(in srgb, var(--primaria) 60%, var(--serie-1)));
-    box-shadow: 0 4px 12px var(--primaria-suave);
+.logo-selo {
+    width: 40px; height: 40px; flex-shrink: 0;
+    display: grid; place-items: center;
+    border-radius: 11px;
+    background: var(--logo-fundo);
+    border: 1px solid var(--logo-borda);
+    color: var(--logo-g);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--logo-g) 22%, transparent);
+    transition: transform var(--transicao), box-shadow var(--transicao);
 }
+.logo-g { height: 24px; width: auto; aspect-ratio: 67.4 / 100; fill: currentColor; }
+.logo-nome { font-size: 13px; font-weight: 600; letter-spacing: .24em; white-space: nowrap; }
+.logo:hover .logo-selo { transform: rotate(-4deg) scale(1.05); box-shadow: 0 6px 18px color-mix(in srgb, var(--logo-g) 35%, transparent); }
 
 .menu-links a {
     position: relative;
@@ -747,8 +762,10 @@ td.celula-vazia { padding: 0; }
         -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
         border-bottom: 1px solid var(--borda);
     }
-    .logo { font-size: 17px; margin: 0; white-space: nowrap; }
-    .logo .icone { width: 30px; height: 30px; padding: 6px; }
+    .logo { margin: 0; gap: 10px; }
+    .logo-selo { width: 34px; height: 34px; border-radius: 9px; }
+    .logo-g { height: 20px; }
+    .logo-nome { font-size: 12px; letter-spacing: .2em; }
     .seletor-tema { margin: 0; padding: 0; }
     .seletor-tema > span { display: none; }
     .seletor-tema select { padding: 6px 8px; }
