@@ -6,11 +6,15 @@ Usado por rotas/api_contas.py.
 Como o saldo é calculado (nunca é gravado, sempre calculado na hora):
   - Conta comum:  saldo = saldo_inicial + receitas - despesas
                           - transferências que SAÍRAM + transferências que ENTRARAM
-  - Cartão:       fatura_aberta = despesas no cartão - pagamentos (transferências para o cartão)
+  - Cartão:       fatura_aberta = TOTAL DEVIDO = despesas no cartão - pagamentos
+                  (transferências para o cartão), incluindo parcelas futuras
                   limite_disponivel = limite - fatura_aberta
+                  Com dia de fechamento, o campo "ciclo" separa por fatura
+                  (atual, a pagar, atrasado, futuras): ver servicos/faturas.py.
 """
 
 from banco.conexao import conectar, linhas_para_dicts
+from servicos.faturas import resumo_cartao
 from servicos.validacao import para_numero, texto_grande_demais
 
 # Tipos aceitos (precisa bater com o CHECK do schema.sql)
@@ -49,6 +53,8 @@ def _calcular_saldo(conta):
         conta["fatura_aberta"] = round(fatura, 2)
         conta["limite_disponivel"] = round(conta["limite"] - fatura, 2)
         conta["saldo_atual"] = round(-fatura, 2)  # negativo = você deve isso
+        # Faturas separadas pelo dia de fechamento (None se o dia não foi informado)
+        conta["ciclo"] = resumo_cartao(conta)
     else:
         # --- Conta comum: entra receita, sai despesa ---
         saldo = (conta["saldo_inicial"] + conta["total_receitas"] - conta["total_despesas"]
@@ -56,6 +62,7 @@ def _calcular_saldo(conta):
         conta["saldo_atual"] = round(saldo, 2)
         conta["fatura_aberta"] = None
         conta["limite_disponivel"] = None
+        conta["ciclo"] = None
     return conta
 
 
@@ -220,10 +227,16 @@ def excluir_conta(conta_id):
             "SELECT COUNT(*) FROM transacoes WHERE conta_id = ? OR conta_destino_id = ?",
             (conta_id, conta_id),
         ).fetchone()[0]
+        # Recorrências também prendem a conta (não dá para apagar uma conta que elas usam)
+        usada_em_recorrencia = con.execute(
+            "SELECT 1 FROM recorrencias WHERE conta_id = ? OR conta_destino_id = ?",
+            (conta_id, conta_id),
+        ).fetchone()
 
-        if usos:
+        if usos or usada_em_recorrencia:
             con.execute("UPDATE contas SET ativa = 0 WHERE id = ?", (conta_id,))
-            mensagem = f"Conta arquivada (tem {usos} lançamento(s) no histórico)."
+            mensagem = (f"Conta arquivada (tem {usos} lançamento(s) no histórico)." if usos
+                        else "Conta arquivada (é usada por um lançamento recorrente).")
         else:
             con.execute("DELETE FROM contas WHERE id = ?", (conta_id,))
             mensagem = "Conta excluída."

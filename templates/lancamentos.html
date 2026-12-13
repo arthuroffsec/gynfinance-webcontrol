@@ -3,7 +3,8 @@
   lancamentos.html
   Tela para registrar e consultar lançamentos.
   Partes:
-    1. Formulário (despesa / receita / transferência)
+    1. Formulário (despesa / receita / transferência), com "Repetir"
+    1b. Recorrentes: "Para lançar" e a lista das recorrências
     2. Filtros (período, tipo, categoria, conta, busca)
     3. Cards com os totais do que está filtrado
     4. Tabela de lançamentos
@@ -28,9 +29,10 @@
 
     <form id="form-lancamento" class="form-grid">
         <input type="hidden" name="id">
+        <input type="hidden" name="recorrencia_id">
         <input type="hidden" name="tipo" value="despesa">
 
-        <label>Data
+        <label><span id="rotulo-data">Data</span>
             <input name="data" type="date" required>
         </label>
         <label class="largo">Descrição
@@ -48,6 +50,7 @@
         <!-- Na transferência este campo vira "Conta de origem" -->
         <label><span id="rotulo-conta">Conta</span>
             <select name="conta_id"></select>
+            <small id="dica-fatura" class="dica"></small>
         </label>
 
         <!-- Só transferência -->
@@ -61,6 +64,21 @@
             <small id="dica-parcelas" class="dica"></small>
         </label>
 
+        <!-- Repetir: cria também um lançamento recorrente (não aparece ao editar um lançamento) -->
+        <label class="so-repetir">Repetir
+            <select name="repetir">
+                <option value="">Não repete</option>
+                <option value="mensal">Todo mês</option>
+                <option value="semanal">Toda semana</option>
+                <option value="anual">Todo ano</option>
+            </select>
+            <small id="dica-repetir" class="dica"></small>
+        </label>
+        <label class="so-repetir-ate">Até (opcional)
+            <input name="repetir_ate" type="date">
+            <small class="dica">vazio = sem data para acabar</small>
+        </label>
+
         <label class="largo">Observação
             <input name="observacao" placeholder="opcional">
         </label>
@@ -71,6 +89,31 @@
         </div>
         <p id="msg-form" class="mensagem"></p>
     </form>
+</section>
+
+<!-- ===== 1b. Recorrentes ===== -->
+<section class="painel-box" id="secao-recorrentes">
+    <h3>Recorrentes</h3>
+    <p class="aviso">Nada entra sozinho: no dia, a conta aparece aqui com o valor preenchido.
+        Ajuste o valor se mudou e clique em Lançar, ou Pule aquela vez.
+        Para criar, use "Repetir" no formulário acima.</p>
+    <div id="para-lancar" class="bloco-recorrentes"></div>
+    <details id="minhas-recorrencias" class="bloco-recorrentes">
+        <summary>Minhas recorrências (<span id="qtd-recorrencias">0</span>)</summary>
+        <table class="tabela">
+            <thead>
+                <tr>
+                    <th>Descrição</th>
+                    <th>Quando</th>
+                    <th>Conta</th>
+                    <th class="num">Valor</th>
+                    <th>Próxima</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="corpo-recorrencias"></tbody>
+        </table>
+    </details>
 </section>
 
 <!-- ===== 2. Filtros ===== -->

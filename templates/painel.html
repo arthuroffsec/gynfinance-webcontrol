@@ -4,7 +4,7 @@
   Dashboard principal.
   Partes:
     1. Filtro de período (vale para tudo abaixo)
-    2. Cards: receitas, despesas, saldo, média por dia, pode gastar hoje
+    2. Cards: receitas, despesas, saldo, média por dia, hoje (orçado x gasto)
     3. Avisos de orçamento estourado (se houver)
     4. Evolução: linha diária (período de 1 mês) ou colunas mensais (vários meses)
     5. Gasto por categoria (barras ordenadas)
@@ -43,20 +43,44 @@
 <div id="conteudo-painel">
 
     <!-- ===== 2. Cards ===== -->
+    {# Cada número começa com um "esqueleto" piscando, trocado quando os dados chegam.
+       A pílula .variacao ("▲ 12% vs período anterior") é preenchida pelo painel.js. #}
     <section class="cards">
-        <div class="card"><span>Receitas</span><strong id="kpi-receitas">–</strong></div>
-        <div class="card"><span>Despesas</span><strong id="kpi-despesas">–</strong><small id="kpi-qtd" class="aviso"></small></div>
-        <div class="card"><span>Saldo do período</span><strong id="kpi-saldo">–</strong></div>
-        <div class="card"><span>Média de gasto por dia</span><strong id="kpi-media">–</strong><small id="kpi-media-dias" class="aviso"></small></div>
+        <div class="card card-receita">
+            <span class="card-topo"><svg class="icone"><use href="#i-sobe"/></svg>Receitas</span>
+            <strong id="kpi-receitas"><span class="esqueleto"></span></strong>
+            <small id="var-receitas" class="variacao"></small>
+        </div>
+        <div class="card card-despesa">
+            <span class="card-topo"><svg class="icone"><use href="#i-desce"/></svg>Despesas</span>
+            <strong id="kpi-despesas"><span class="esqueleto"></span></strong>
+            <small id="var-despesas" class="variacao"></small>
+            <small id="kpi-qtd" class="aviso"></small>
+        </div>
+        <div class="card card-saldo">
+            <span class="card-topo"><svg class="icone"><use href="#i-saldo"/></svg>Saldo do período</span>
+            <strong id="kpi-saldo"><span class="esqueleto"></span></strong>
+            <small id="var-saldo" class="variacao"></small>
+        </div>
+        <div class="card card-media">
+            <span class="card-topo"><svg class="icone"><use href="#i-media"/></svg>Média de gasto por dia</span>
+            <strong id="kpi-media"><span class="esqueleto"></span></strong>
+            <small id="var-media" class="variacao"></small>
+            <small id="kpi-media-dias" class="aviso"></small>
+        </div>
         <a class="card destaque card-link" href="/orcamento" id="card-hoje">
-            <span id="kpi-hoje-titulo">Pode gastar hoje</span>
-            <strong id="kpi-hoje">–</strong>
+            <span class="card-topo"><svg class="icone"><use href="#i-alvo"/></svg><span id="kpi-hoje-titulo">Hoje</span></span>
+            <strong id="kpi-hoje"><span class="esqueleto"></span></strong>
             <small id="kpi-hoje-detalhe" class="aviso"></small>
         </a>
     </section>
 
     <!-- ===== 3. Avisos ===== -->
     <section id="avisos-painel" class="lista-avisos" hidden></section>
+    <section id="avisos-faturas" class="lista-avisos" hidden></section>
+
+    <!-- ===== 3b. Recorrentes para lançar (só aparece quando há algo) ===== -->
+    <section id="pendentes-painel" class="painel-box" hidden></section>
 
     <!-- ===== 4. Evolução ===== -->
     <section class="painel-box">
@@ -75,14 +99,25 @@
         <section class="painel-box">
             <h3>Gasto por categoria</h3>
             <p class="aviso subtitulo">Despesas do período, da maior para a menor</p>
-            <div id="barras-categorias" class="barras-ranking"></div>
+            <!-- Rosca: as 5 maiores + "Outras", com o total no meio -->
+            <div class="rosca" id="rosca-categorias" hidden>
+                <canvas id="grafico-categorias" aria-label="Divisão das despesas por categoria" role="img"></canvas>
+                <div class="rosca-centro"><small>Total</small><strong id="rosca-total"></strong></div>
+            </div>
+            <div id="barras-categorias" class="barras-ranking">
+                <span class="esqueleto esqueleto-linha"></span><span class="esqueleto esqueleto-linha"></span>
+                <span class="esqueleto esqueleto-linha"></span><span class="esqueleto esqueleto-linha"></span>
+            </div>
         </section>
 
         <!-- ===== 6. Orçamento do mês ===== -->
         <section class="painel-box">
             <h3 id="titulo-orcamento">Orçamento do mês</h3>
             <p class="aviso subtitulo">Gasto de cada categoria contra o seu limite</p>
-            <div id="medidores-orcamento" class="medidores"></div>
+            <div id="medidores-orcamento" class="medidores">
+                <span class="esqueleto esqueleto-linha"></span><span class="esqueleto esqueleto-linha"></span>
+                <span class="esqueleto esqueleto-linha"></span>
+            </div>
         </section>
     </div>
 
@@ -91,7 +126,11 @@
         <h3 class="titulo-tabela">Maiores gastos do período</h3>
         <table class="tabela">
             <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="num">Valor</th></tr></thead>
-            <tbody id="corpo-maiores"></tbody>
+            <tbody id="corpo-maiores">
+                <tr><td colspan="4"><span class="esqueleto esqueleto-linha"></span></td></tr>
+                <tr><td colspan="4"><span class="esqueleto esqueleto-linha"></span></td></tr>
+                <tr><td colspan="4"><span class="esqueleto esqueleto-linha"></span></td></tr>
+            </tbody>
         </table>
     </section>
 </div>

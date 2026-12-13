@@ -10,11 +10,12 @@ Transferências não entram em receitas nem despesas (é dinheiro mudando de con
 amanhã o sistema já sabe que é outro dia, sem precisar configurar nada.
 """
 
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
 
 from banco.conexao import conectar, linhas_para_dicts
-from servicos.orcamento import _info_mes, _limite_hoje, calcular_orcamento
+from servicos.orcamento import _info_mes, calcular_orcamento, orcado_no_dia
 
 
 def _consultar(sql, parametros):
@@ -58,6 +59,40 @@ def resumo(inicio, fim):
         "media_diaria": round(linha["despesas"] / dias, 2),
         "dias": dias,
     }
+
+
+def _recuar_meses(dia, meses):
+    """
+    Mesma data 'meses' meses antes. Fim de mês vira fim de mês
+    (30/11 recuado 1 -> 31/10) e dia que não existe encolhe (31/03 -> 28/02).
+    """
+    ultimo_dia = dia.day == monthrange(dia.year, dia.month)[1]
+    ano, mes0 = divmod(dia.year * 12 + dia.month - 1 - meses, 12)
+    dias_no_mes = monthrange(ano, mes0 + 1)[1]
+    return date(ano, mes0 + 1, dias_no_mes if ultimo_dia else min(dia.day, dias_no_mes))
+
+
+def _periodo_anterior(inicio, fim):
+    """
+    Período de comparação para o "▲ 12% vs período anterior" dos cards.
+    Compara trechos JUSTOS: se o período ainda não acabou, conta só até hoje.
+      - começa no dia 1 (este mês, últimos 3 meses, este ano...): recua o mesmo
+        número de meses. Ex.: 01/12 a 13/12 (hoje)  ->  01/11 a 13/11
+      - senão (últimos 30 dias, personalizado): o mesmo número de dias logo antes.
+    Devolve (inicio, fim) em 'AAAA-MM-DD', ou None se o período é todo no futuro.
+    """
+    d_inicio, d_fim = date.fromisoformat(inicio), date.fromisoformat(fim)
+    fim_real = min(d_fim, date.today())
+    if fim_real < d_inicio:
+        return None
+    if d_inicio.day == 1:
+        meses = (d_fim.year - d_inicio.year) * 12 + d_fim.month - d_inicio.month + 1
+        ant_inicio, ant_fim = _recuar_meses(d_inicio, meses), _recuar_meses(fim_real, meses)
+    else:
+        dias = (fim_real - d_inicio).days + 1
+        ant_fim = d_inicio - timedelta(days=1)
+        ant_inicio = ant_fim - timedelta(days=dias - 1)
+    return ant_inicio.isoformat(), ant_fim.isoformat()
 
 
 def gastos_por_categoria(inicio, fim):
@@ -188,17 +223,21 @@ def painel(inicio, fim):
       gráfico de evolução é DIÁRIO (com a linha ideal do orçamento);
       senão, é MENSAL (receitas x despesas).
     - orcamento: orçamento do mês em que o período TERMINA.
-    - hoje: o "pode gastar hoje" do mês atual, sempre (independe do filtro).
+    - hoje: orçado x gasto de hoje no mês atual, sempre (independe do filtro).
+    - resumo_anterior: os mesmos totais no período de comparação
+      (ver _periodo_anterior), para a variação "▲ 12%" dos cards. None se não há.
     """
     mesmo_mes = inicio[:7] == fim[:7]
     orc = calcular_orcamento(fim[:7])
     orc_hoje = calcular_orcamento(date.today().strftime("%Y-%m"))
+    anterior = _periodo_anterior(inicio, fim)
 
     return {
         "inicio": inicio,
         "fim": fim,
         "mesmo_mes": mesmo_mes,
         "resumo": resumo(inicio, fim),
+        "resumo_anterior": resumo(*anterior) if anterior else None,
         "categorias": gastos_por_categoria(inicio, fim),
         "evolucao_diaria": evolucao_diaria(inicio, fim) if mesmo_mes else None,
         "evolucao_mensal": None if mesmo_mes else evolucao_mensal(inicio, fim),
@@ -210,14 +249,17 @@ def painel(inicio, fim):
             "total": orc["total"],
             "categorias": [c for c in orc["categorias"] if c["tem_orcamento"] or c["gasto"]],
             "avisos": orc["avisos"],
+            "orcado_por_dia": orc["orcado_por_dia"],
         },
+        # "Hoje" do mês atual: soma do que VOCÊ orçou para hoje x o que gastou
+        # (só categorias diárias; não há cálculo automático de sobras)
         "hoje": {
             "mes": orc_hoje["mes"],
-            "tem_orcamento": bool(orc_hoje["total"]["efetivo"]),
-            "ainda_pode_hoje": orc_hoje["total"]["ainda_pode_hoje"],
-            "limite_hoje": orc_hoje["total"]["limite_hoje"],
+            "tem_orcamento_diario": orc_hoje["total"]["modo_diario"],
+            "orcado_hoje": orc_hoje["total"]["orcado_hoje"],
             "gasto_hoje": orc_hoje["total"]["gasto_hoje"],
-            "modo": orc_hoje["modo"],
+            "saldo_hoje": orc_hoje["total"]["saldo_hoje"],
+            "restante_mes": orc_hoje["total"]["restante"],
         },
     }
 
@@ -228,17 +270,16 @@ def painel(inicio, fim):
 
 def calendario(mes, hoje=None):
     """
-    Monta o calendário de um mês ('AAAA-MM'): uma entrada por dia com o que
-    foi gasto e se o dia ficou dentro do limite diário.
-
-    Como cada dia é classificado (só gastos VARIÁVEIS com orçamento contam,
-    igual ao "pode gastar hoje"; categorias fixas aparecem à parte):
-      - dia que já passou: limite calculado com o que tinha sido gasto ATÉ
-        aquele dia (o que se sabia naquele dia), no modo de redistribuição atual;
-      - hoje: o mesmo limite mostrado na tela de Orçamento;
-      - dias futuros: sem classificação (só mostram lançamentos já agendados).
-      status: 'ok' (gastou e ficou dentro), 'sem_gasto', 'estourou',
-              'futuro' ou None (mês sem orçamento variável).
+    Monta o calendário de um mês ('AAAA-MM'): uma entrada por dia, sem
+    julgar o dia (não existe mais "sobrou"/"passou" automático). Cada dia traz:
+      despesas, receitas   -> o que foi lançado naquele dia
+      orcado_dia           -> soma do valor diário das categorias diárias que
+                              valem naquele dia da semana (o que VOCÊ definiu)
+      gasto_no_orcado      -> parte das despesas do dia feita nessas categorias diárias
+      saldo_mes_no_dia     -> quanto restava do orçamento do mês ao fim daquele dia
+                              (orçamento do mês - gasto acumulado até o dia,
+                              só categorias com orçamento)
+      categorias           -> o mesmo, por categoria (só as com orçamento ou gasto no dia)
 
     hoje = data de referência (padrão: a data real de agora).
     """
@@ -246,13 +287,10 @@ def calendario(mes, hoje=None):
     orc = calcular_orcamento(mes, hoje=hoje)
     info = _info_mes(mes, hoje)
     n = info["dias_no_mes"]
-    efetivo_var = orc["total"]["efetivo_variavel"]
+    cats = orc["categorias"]
+    por_id = {c["categoria_id"]: c for c in cats}
 
-    # --- Quais categorias entram no limite diário (variáveis com orçamento) e quais são fixas ---
-    entram_no_limite = {c["categoria_id"] for c in orc["categorias"] if c["tem_orcamento"] and not c["fixa"]}
-    fixas = {c["categoria_id"] for c in orc["categorias"] if c["fixa"]}
-
-    # --- Lançamentos do mês somados por dia e categoria ---
+    # --- Lançamentos do mês somados por dia, tipo e categoria ---
     linhas = _consultar(
         """SELECT CAST(substr(data, 9, 2) AS INTEGER) AS dia, tipo, categoria_id,
                   SUM(valor) AS total, COUNT(*) AS qtd
@@ -261,24 +299,17 @@ def calendario(mes, hoje=None):
            GROUP BY dia, tipo, categoria_id""",
         (info["inicio"], info["fim"]),
     )
-
-    # Acumula por dia: total de despesas, parte fixa, parte que conta no limite, receitas
-    dias = defaultdict(lambda: {"despesas": 0.0, "fixas": 0.0, "no_limite": 0.0, "receitas": 0.0, "qtd": 0})
+    dias = defaultdict(lambda: {"despesas": 0.0, "receitas": 0.0, "qtd": 0, "por_cat": defaultdict(float)})
     for l in linhas:
         d = dias[l["dia"]]
         d["qtd"] += l["qtd"]
         if l["tipo"] == "receita":
             d["receitas"] += l["total"]
-            continue
-        d["despesas"] += l["total"]
-        if l["categoria_id"] in fixas:
-            d["fixas"] += l["total"]
-        if l["categoria_id"] in entram_no_limite:
-            d["no_limite"] += l["total"]
+        else:
+            d["despesas"] += l["total"]
+            d["por_cat"][l["categoria_id"]] += l["total"]
 
-    gastos_no_limite = {dia: v["no_limite"] for dia, v in dias.items() if v["no_limite"]}
-
-    # --- Dia "de hoje" dentro deste mês (None se o mês é passado/futuro) ---
+    # --- Dia "de hoje" dentro deste mês ---
     if info["situacao"] == "atual":
         ultimo_dia_vivido = hoje.day
     elif info["situacao"] == "passado":
@@ -286,71 +317,71 @@ def calendario(mes, hoje=None):
     else:
         ultimo_dia_vivido = 0
 
+    com_orc = [c for c in cats if c["tem_orcamento"]]
+    efetivo_total = sum(c["efetivo"] for c in com_orc)
+    acumulado = defaultdict(float)   # gasto acumulado por categoria até o dia
     resultado = []
     for dia in range(1, n + 1):
         d = dias[dia]
         data_dia = date(int(mes[:4]), int(mes[5:]), dia)
-        limite = None
-        status = None
+        for cid, valor in d["por_cat"].items():
+            acumulado[cid] += valor
 
-        if dia > ultimo_dia_vivido:
-            status = "futuro"
-        elif efetivo_var > 0:
-            if info["situacao"] == "atual" and dia == hoje.day:
-                # Hoje: exatamente o mesmo número da tela de Orçamento
-                limite = orc["total"]["limite_hoje"]
-            else:
-                # Dia passado: recalcula "como se fosse aquele dia", só com gastos até ele
-                info_dia = _info_mes(mes, data_dia)
-                ate_o_dia = {k: v for k, v in gastos_no_limite.items() if k <= dia}
-                limite = round(_limite_hoje(orc["modo"], efetivo_var, ate_o_dia, info_dia), 2)
+        # --- Detalhe por categoria ---
+        detalhe = []
+        for c in cats:
+            cid = c["categoria_id"]
+            gasto_dia = d["por_cat"].get(cid, 0.0)
+            orcado = (orcado_no_dia(c["diario"], c["dias_semana"], info, dia)
+                      if c["modo_diario"] else None)
+            if not (c["tem_orcamento"] or gasto_dia):
+                continue
+            detalhe.append({
+                "categoria_id": cid, "nome": c["nome"], "cor": c["cor"],
+                "fixa": c["fixa"], "modo_diario": c["modo_diario"],
+                "orcado_dia": round(orcado, 2) if orcado is not None else None,
+                "gasto_dia": round(gasto_dia, 2),
+                "restante_mes_no_dia": round(c["efetivo"] - acumulado[cid], 2) if c["tem_orcamento"] else None,
+            })
 
-            if d["no_limite"] > limite + 0.005:
-                status = "estourou"
-            elif d["no_limite"] > 0:
-                status = "ok"
-            else:
-                status = "sem_gasto"
-
+        gasto_no_orcado = sum((d["por_cat"].get(c["categoria_id"], 0.0) for c in cats if c["modo_diario"]), 0.0)
+        gasto_acumulado_orc = sum(acumulado[c["categoria_id"]] for c in com_orc)
         resultado.append({
             "dia": dia,
             "data": data_dia.isoformat(),
             "dia_semana": data_dia.weekday(),   # 0 = segunda ... 6 = domingo
             "despesas": round(d["despesas"], 2),
-            "despesas_fixas": round(d["fixas"], 2),
-            "despesas_no_limite": round(d["no_limite"], 2),
             "receitas": round(d["receitas"], 2),
             "lancamentos": d["qtd"],
-            "limite": limite,
-            "saldo_do_dia": round(limite - d["no_limite"], 2) if limite is not None else None,
-            "status": status,
+            "orcado_dia": orc["orcado_por_dia"][dia - 1],
+            "gasto_no_orcado": round(gasto_no_orcado, 2),
+            "saldo_mes_no_dia": round(efetivo_total - gasto_acumulado_orc, 2) if com_orc else None,
+            "futuro": dia > ultimo_dia_vivido,
             "eh_hoje": data_dia == hoje,
+            "categorias": detalhe,
         })
 
     # --- Resumo do mês (até hoje) ---
-    vividos = [r for r in resultado if r["dia"] <= ultimo_dia_vivido]
+    vividos = [r for r in resultado if not r["futuro"]]
     total_despesas = sum(r["despesas"] for r in vividos)
-    total_sem_fixas = sum(r["despesas"] - r["despesas_fixas"] for r in vividos)
     mais_caro = max(vividos, key=lambda r: r["despesas"], default=None)
+    ultimo = vividos[-1] if vividos else None
 
     return {
         "mes": mes,
         "hoje": hoje.isoformat(),
         "situacao": info["situacao"],
-        "modo": orc["modo"],
-        "tem_orcamento_variavel": efetivo_var > 0,
+        "tem_orcamento": bool(com_orc),
+        "tem_orcamento_diario": orc["total"]["modo_diario"],
         "dias": resultado,
         "resumo": {
             "despesas": round(total_despesas, 2),
             "dias_vividos": len(vividos),
             # Média por dia: divide só pelos dias que já passaram (incluindo hoje)
             "media_diaria": round(total_despesas / len(vividos), 2) if vividos else 0,
-            # Média sem as categorias fixas (o "dia a dia" de verdade)
-            "media_diaria_variavel": round(total_sem_fixas / len(vividos), 2) if vividos else 0,
-            "dias_ok": sum(1 for r in vividos if r["status"] in ("ok", "sem_gasto")),
-            "dias_estourados": sum(1 for r in vividos if r["status"] == "estourou"),
             "dia_mais_caro": mais_caro if mais_caro and mais_caro["despesas"] > 0 else None,
-            "limite_hoje": orc["total"]["limite_hoje"],
-            "ainda_pode_hoje": orc["total"]["ainda_pode_hoje"],
+            "orcamento_mes": round(efetivo_total, 2),
+            # Saldo do mês no último dia vivido (hoje, no mês atual)
+            "saldo_mes": ultimo["saldo_mes_no_dia"] if ultimo else (round(efetivo_total, 2) if com_orc else None),
         },
     }

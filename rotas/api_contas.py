@@ -8,11 +8,13 @@ URLs:
   POST   /api/contas            -> cria conta
   PUT    /api/contas/<id>       -> edita conta
   DELETE /api/contas/<id>       -> exclui (ou arquiva) conta
+  GET    /api/contas/<id>/faturas -> faturas do cartão separadas pelo ciclo, com os lançamentos
 """
 
 from flask import Blueprint, jsonify, request
 
 from servicos import contas as servico
+from servicos import faturas
 
 # Blueprint = um "pedaço" do app que é registrado no app.py
 bp = Blueprint("api_contas", __name__, url_prefix="/api/contas")
@@ -49,3 +51,14 @@ def atualizar(conta_id):
 def excluir(conta_id):
     """Exclui a conta (ou arquiva, se tiver lançamentos)."""
     return jsonify({"mensagem": servico.excluir_conta(conta_id)})
+
+
+@bp.get("/<int:conta_id>/faturas")
+def listar_faturas(conta_id):
+    """Faturas do cartão (da mais nova para a mais antiga)."""
+    conta = servico.buscar_conta(conta_id)
+    if not conta or conta["tipo"] != "credito":
+        return jsonify({"erro": "Cartão não encontrado."}), 404
+    if not conta["dia_fechamento"]:
+        return jsonify({"erro": "Informe o dia de fechamento do cartão (em Editar) para separar as faturas."}), 400
+    return jsonify({"cartao": conta, **faturas.listar_faturas(conta)})

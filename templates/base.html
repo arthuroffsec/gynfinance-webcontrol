@@ -12,31 +12,67 @@
 <html lang="pt-BR" data-tema="{{ tema }}">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{% block titulo %}Financeiro{% endblock %} · Financeiro</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/estilo.css') }}">
 </head>
 <body>
-    <!-- ===== Menu lateral ===== -->
-    <!-- A classe "ativo" é colocada no link da página atual (variável menu_ativo do app.py) -->
-    <nav class="menu">
-        <h1 class="logo">Financeiro</h1>
-        <a href="/"        class="{{ 'ativo' if menu_ativo == 'painel' }}">Painel</a>
-        <a href="/contas"  class="{{ 'ativo' if menu_ativo == 'contas' }}">Contas</a>
-        <a href="/lancamentos" class="{{ 'ativo' if menu_ativo == 'lancamentos' }}">Lançamentos</a>
-        <a href="/orcamento" class="{{ 'ativo' if menu_ativo == 'orcamento' }}">Orçamento</a>
-        <a href="/calendario" class="{{ 'ativo' if menu_ativo == 'calendario' }}">Calendário</a>
-        <a href="/analises" class="{{ 'ativo' if menu_ativo == 'analises' }}">Análises</a>
-        <a href="/backup" class="{{ 'ativo' if menu_ativo == 'backup' }}">Backup</a>
+    {#
+      ÍCONES: desenhados aqui uma vez só (sprite SVG, ~2 KB, sem biblioteca).
+      Para usar em qualquer lugar:  <svg class="icone"><use href="#i-painel"/></svg>
+      A cor vem do texto em volta (currentColor) e o traço do CSS (.icone).
+    #}
+    <svg xmlns="http://www.w3.org/2000/svg" class="sprite-icones" aria-hidden="true">
+        <symbol id="i-moeda" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/></symbol>
+        <symbol id="i-painel" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+        <symbol id="i-contas" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+        <symbol id="i-lancamentos" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+        <symbol id="i-orcamento" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+        <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+        <symbol id="i-analises" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></symbol>
+        <symbol id="i-backup" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></symbol>
+        <symbol id="i-sobe" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+        <symbol id="i-desce" viewBox="0 0 24 24"><path d="m22 17-8.5-8.5-5 5L2 7"/><path d="M16 17h6v-6"/></symbol>
+        <symbol id="i-saldo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></symbol>
+        <symbol id="i-media" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+        <symbol id="i-alvo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+        <symbol id="i-vazio" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+        <symbol id="i-alerta" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+    </svg>
 
-        <!-- Seletor de tema, no rodapé do menu (troca na hora e fica salvo) -->
-        <label class="seletor-tema">Tema
-            <select id="seletor-tema">
-                {% for valor, nome in temas.items() %}
-                <option value="{{ valor }}" {{ 'selected' if valor == tema }}>{{ nome }}</option>
-                {% endfor %}
-            </select>
-        </label>
+    <!-- ===== Menu ===== -->
+    <!-- No computador: coluna à esquerda. No celular: faixa no topo (marca + tema)
+         e barra de ícones fixa embaixo (os links). -->
+    <nav class="menu">
+        <div class="menu-marca">
+            <h1 class="logo"><svg class="icone"><use href="#i-moeda"/></svg>Financeiro</h1>
+            <!-- Seletor de tema (troca na hora e fica salvo) -->
+            <label class="seletor-tema"><span>Tema</span>
+                <select id="seletor-tema" aria-label="Tema">
+                    {% for valor, nome in temas.items() %}
+                    <option value="{{ valor }}" {{ 'selected' if valor == tema }}>{{ nome }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </div>
+
+        {# (endereço, chave do menu_ativo no app.py, ícone, nome) #}
+        {% set itens_menu = [
+            ('/', 'painel', 'painel', 'Painel'),
+            ('/contas', 'contas', 'contas', 'Contas'),
+            ('/lancamentos', 'lancamentos', 'lancamentos', 'Lançamentos'),
+            ('/orcamento', 'orcamento', 'orcamento', 'Orçamento'),
+            ('/calendario', 'calendario', 'calendario', 'Calendário'),
+            ('/analises', 'analises', 'analises', 'Análises'),
+            ('/backup', 'backup', 'backup', 'Backup'),
+        ] %}
+        <div class="menu-links">
+            {% for href, chave, icone, nome in itens_menu %}
+            <a href="{{ href }}" class="{{ 'ativo' if menu_ativo == chave }}" {{ 'aria-current=page' if menu_ativo == chave }}>
+                <svg class="icone"><use href="#i-{{ icone }}"/></svg><span>{{ nome }}</span>
+            </a>
+            {% endfor %}
+        </div>
     </nav>
 
     <!-- ===== Conteúdo da página ===== -->

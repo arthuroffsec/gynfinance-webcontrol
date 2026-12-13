@@ -20,14 +20,15 @@ Você define um orçamento mensal por categoria (ex.: Alimentação R$ 300/mês 
 
 | | |
 |---|---|
-| 🏦 **Contas e cartões** | Cadastre quantas contas quiser: conta corrente, cartão de crédito (com limite), dinheiro, investimento. Saldo, fatura e limite disponível são calculados sozinhos. |
+| 🏦 **Contas e cartões** | Cadastre quantas contas quiser: conta corrente, cartão de crédito (com limite), dinheiro, investimento. Saldo e limite disponível são calculados sozinhos. |
+| 💳 **Faturas com ciclo** | Com o dia de fechamento e de vencimento, cada compra cai na fatura certa (parcelas uma em cada fatura). O cartão mostra a fatura atual, a fatura a pagar ou atrasada, as parcelas futuras e o melhor dia de compra; pague a fatura com um clique. |
 | 🧾 **Lançamentos** | Despesas, receitas e transferências. Compras parceladas são divididas mês a mês automaticamente. Filtros por período, tipo, categoria, conta e busca. |
-| 🎯 **Orçamento por categoria** | Valor mensal → semanal → diário, gasto no mês, restante e **"pode gastar hoje"**. Avisa quando você estoura o dia, a semana ou o mês. |
-| 🔁 **Redistribuição** | Sobrou dinheiro hoje? Gastou demais? Escolha para onde vai a diferença: **o próximo dia**, **o resto da semana** ou **o resto do mês**. |
+| 🔁 **Recorrentes** | Aluguel, salário, assinaturas: marque "Repetir" (todo mês, semana ou ano). No dia, a conta aparece em **Para lançar** com o valor preenchido: ajuste se mudou e lance com um clique, ou pule aquela vez. Nada entra sozinho. |
+| 🎯 **Orçamento por categoria** | Crie suas próprias categorias. Em cada uma, **você define quanto pode gastar por dia e em quais dias da semana** (ex.: R$ 15, seg–sex); o valor do mês é calculado disso. Avisa quando passa do orçado do dia, da semana ou do mês. |
 | ↔️ **Remanejamento** | Estourou uma categoria? Cubra com a sobra de outra, com histórico e opção de desfazer. |
-| 📌 **Categorias fixas** | Aluguel e contas mensais contam no mês, mas não derrubam o seu limite diário. |
+| 📌 **Categorias fixas** | Aluguel e contas mensais têm só valor do mês, sem conta diária. |
 | 📊 **Painel** | Receitas, despesas, saldo, média diária, gasto acumulado contra o ritmo do orçamento, ranking por categoria e maiores gastos, com filtro de período. |
-| 📅 **Calendário** | Cada dia com quanto você gastou e se ficou dentro do limite. Clique no dia para ver os lançamentos. Ele acompanha a data de hoje sozinho. |
+| 📅 **Calendário** | Cada dia com quanto você gastou e quanto estava orçado. Clique no dia para ver gasto × orçado por categoria, o saldo do mês naquele dia e os lançamentos. |
 | 🔍 **Análises** | Comparação mês a mês (justa: até o mesmo dia), média por categoria contra o orçamento, histórico categoria × mês e "onde mais gasto". |
 | ⬇️ **Exportar CSV** | Baixe os lançamentos (com os filtros da tela) ou o resumo por categoria, prontos para abrir no Excel. |
 | 💾 **Backup** | Backup automático todo dia, backup manual com um clique, download do arquivo, importação de outro computador e restauração segura (o estado atual é guardado antes). |
@@ -39,7 +40,7 @@ Você define um orçamento mensal por categoria (ex.: Alimentação R$ 300/mês 
 ## 📸 Telas
 
 ### Orçamento
-O cartão verde mostra quanto você ainda pode gastar hoje. A tabela mostra cada categoria com o diário, a semana atual, o gasto no mês e o que resta.
+A tabela mostra cada categoria com o valor por dia (botão **Definir**), o planejado no mês, hoje e a semana atual (gasto / orçado), o gasto no mês e o que resta.
 
 ![Orçamento](docs/imagens/orcamento.png)
 
@@ -96,9 +97,9 @@ O banco `banco/financeiro.db` é criado sozinho na primeira vez, já com as cate
 
 ### Primeiros passos
 1. **Contas** → cadastre sua conta (ex.: "Nubank Conta", saldo R$ 200) e seu cartão (ex.: "Nubank Cartão", limite R$ 3.000).
-2. **Orçamento** → defina quanto quer gastar por categoria no mês e clique em **Salvar orçamento**.
+2. **Orçamento** → nas categorias fixas digite o valor do mês e clique em **Salvar orçamento**; nas outras clique em **Definir** e escolha o valor por dia e os dias da semana.
 3. **Lançamentos** → registre os gastos do dia a dia.
-4. **Orçamento**, **Painel** e **Calendário** passam a mostrar quanto você ainda pode gastar hoje.
+4. **Orçamento**, **Painel** e **Calendário** passam a mostrar o gasto de cada dia contra o que você orçou.
 
 ---
 
@@ -108,17 +109,9 @@ O banco `banco/financeiro.db` é criado sozinho na primeira vez, já com as cate
 
 **Cartão de crédito**: fatura = gastos no cartão − pagamentos. Limite disponível = limite − fatura. Pagar a fatura é uma **transferência** da conta corrente para o cartão.
 
-**Orçamento do dia**: orçamento do mês ÷ dias do mês. Com R$ 300 em 30 dias, são R$ 10/dia. A semana vai de segunda a domingo.
+**Orçamento do dia**: é você quem define. Ex.: Alimentação com R$ 15 por dia, de segunda a sexta. Em dezembro/2026 (23 dias de seg a sex) o mês fica em R$ 345; ao copiar para janeiro (21 dias), vira R$ 315. Nos dias não marcados o orçado é R$ 0.
 
-**Para onde vai a sobra (ou o excesso)**, que você escolhe na tela de Orçamento:
-
-| Modo | Exemplo: limite de R$ 10/dia e você gastou R$ 5 hoje |
-|---|---|
-| **Próximo dia** | Amanhã você pode gastar R$ 15. |
-| **Semana** | Os R$ 5 se espalham pelos dias que faltam da semana. |
-| **Mês** | Os R$ 5 se espalham pelos dias que faltam do mês. |
-
-Se gastar a mais, acontece o mesmo ao contrário: o limite dos próximos dias diminui. Nos três modos, o mês fecha exatamente no valor planejado.
+Não há redistribuição automática: o que sobra ou passa num dia não muda os outros dias. O saldo do mês (orçamento − gasto) mostra o resultado geral. A semana vai de segunda a domingo.
 
 ---
 
@@ -134,16 +127,18 @@ financeiro/
 │   ├── financeiro.db      # Seus dados (criado sozinho, fora do git)
 │   └── backups/           # Cópias de segurança (fora do git)
 ├── servicos/              # Regras de negócio e cálculos (sem HTML)
-│   ├── contas.py          # Saldos, faturas e limites
+│   ├── contas.py          # Saldos e limites
+│   ├── faturas.py         # Faturas do cartão pelo ciclo de fechamento/vencimento
 │   ├── transacoes.py      # Lançamentos e parcelas
-│   ├── orcamento.py       # Diário, semanal, modos de redistribuição e avisos
+│   ├── recorrencias.py    # Lançamentos recorrentes e o "Para lançar"
+│   ├── orcamento.py       # Fixa (mês) ou diária (valor por dia + dias), avisos
 │   ├── relatorios.py      # Dados do painel e do calendário
 │   ├── analises.py        # Comparação de meses, médias, histórico, top gastos
 │   ├── exportar.py        # Arquivos CSV (formato do Excel brasileiro)
 │   ├── backup.py          # Backup automático/manual, importar e restaurar
 │   ├── validacao.py       # Regras comuns: números, datas, tamanho dos textos
 │   ├── categorias.py
-│   └── configuracoes.py   # Tema e modo de redistribuição
+│   └── configuracoes.py   # Tema
 ├── rotas/                 # API JSON (Flask Blueprints), chamam servicos/
 ├── templates/             # Páginas HTML (Jinja)
 ├── static/
@@ -162,7 +157,16 @@ Todo o código é **comentado em português, bloco a bloco**, para ser fácil de
 | `PUT/DELETE` | `/api/contas/<id>` | Edita ou exclui (arquiva se tiver lançamentos) |
 | `GET/POST` | `/api/transacoes` | Lista com filtros ou cria (com parcelas) |
 | `PUT/DELETE` | `/api/transacoes/<id>` | Edita ou exclui (`?todas_parcelas=1`) |
-| `GET/PUT` | `/api/orcamento?mes=AAAA-MM` | Lê ou salva o orçamento do mês |
+| `GET` | `/api/contas/<id>/faturas` | Faturas do cartão (ciclo), com lançamentos e pagamentos |
+| `GET/POST` | `/api/recorrencias` | Lista ou cria lançamentos recorrentes |
+| `PUT/DELETE` | `/api/recorrencias/<id>` | Edita ou remove (os lançamentos feitos ficam) |
+| `PUT` | `/api/recorrencias/<id>/ativa` | Pausa ou retoma |
+| `GET` | `/api/recorrencias/pendentes` | O que está para lançar (atrasadas, hoje e próximos 7 dias) |
+| `POST` | `/api/recorrencias/<id>/lancar` e `/pular` | Lança (com valor ajustável) ou pula uma ocorrência |
+| `GET/PUT` | `/api/orcamento?mes=AAAA-MM` | Lê o orçamento do mês ou salva os valores mensais (fixas) |
+| `PUT` | `/api/orcamento/diario` | Define valor por dia e dias da semana de uma categoria |
+| `GET/POST` | `/api/categorias` | Lista (`?incluir_arquivadas=1`) ou cria categorias |
+| `PUT/DELETE` | `/api/categorias/<id>` | Edita ou remove (arquiva se já foi usada) |
 | `POST` | `/api/orcamento/copiar` | Copia o orçamento do mês anterior |
 | `POST/DELETE` | `/api/orcamento/remanejar` | Remaneja entre categorias ou desfaz |
 | `GET` | `/api/relatorios/painel` | Dados do painel (`data_inicio`, `data_fim`) |
@@ -184,3 +188,5 @@ Todo o código é **comentado em português, bloco a bloco**, para ser fácil de
 
 - [x] Análises extras: comparação mês a mês, média por categoria, exportar CSV
 - [x] Acabamento: mais validações, layout para celular, backup do banco pelo app
+- [x] Lançamentos recorrentes com confirmação ("Para lançar")
+- [x] Fatura do cartão com ciclo (fechamento/vencimento) e pagamento

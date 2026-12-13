@@ -3,11 +3,11 @@
   orcamento.html
   Tela de orçamento mensal por categoria.
   Partes:
-    1. Seletor de mês (‹ mês ›), modo de redistribuição e botões
-    2. Avisos de "negativado" (dia / semana / mês), com botão para cobrir
-    3. Destaque "Hoje você ainda pode gastar"
-    4. Cards do total do mês
-    5. Tabela por categoria (valor planejado editável)
+    1. Seletor de mês (‹ mês ›) e botões
+    1b. Criar / editar categoria (escondido até clicar em "+ Nova categoria" ou ✎)
+    2. Avisos (passou do orçado do dia / da semana / do mês), com botão para cobrir
+    4. Cards do total do mês (inclui "Hoje": orçado x gasto)
+    5. Tabela por categoria: fixa -> valor do mês; diária -> valor por dia + dias da semana
     6. Remanejamento: mover orçamento de uma categoria para outra + histórico
   Toda a lógica está em static/js/orcamento.js.
 #}
@@ -17,42 +17,60 @@
 {% block conteudo %}
 <h2>Orçamento</h2>
 
-<!-- ===== 1. Mês, modo e ações ===== -->
+<!-- ===== 1. Mês e ações ===== -->
 <section class="barra-mes">
     <button type="button" class="secundario" id="btn-mes-anterior" title="Mês anterior">‹</button>
     <input type="month" id="campo-mes">
     <button type="button" class="secundario" id="btn-mes-seguinte" title="Próximo mês">›</button>
 
-    <label class="campo-modo" title="Para onde vai o que sobra (ou o que passa) do limite de cada dia">
-        Sobra/excesso do dia vai para
-        <select id="campo-modo">
-            <option value="proximo_dia">o próximo dia</option>
-            <option value="semana">o resto da semana</option>
-            <option value="mes">o resto do mês</option>
-        </select>
-    </label>
-
     <span class="espaco"></span>
+    <button type="button" class="secundario" id="btn-nova-categoria">+ Nova categoria</button>
     <button type="button" class="secundario" id="btn-copiar">Copiar do mês anterior</button>
     <button type="button" id="btn-salvar">Salvar orçamento</button>
 </section>
 <p id="msg" class="mensagem"></p>
 
+<!-- ===== 1b. Criar / editar categoria (aparece ao clicar em "+ Nova categoria" ou ✎) ===== -->
+<section class="painel-box" id="caixa-categoria" hidden>
+    <h3 id="titulo-categoria">Nova categoria</h3>
+    <form id="form-categoria" class="form-grid">
+        <input type="hidden" name="id">
+        <label>Nome
+            <input name="nome" maxlength="60" required placeholder="ex.: Mercado, Academia, Pets">
+        </label>
+        <label>Tipo
+            <select name="tipo">
+                <option value="despesa">Despesa (entra no orçamento)</option>
+                <option value="receita">Receita</option>
+            </select>
+        </label>
+        <label>Cor
+            <input name="cor" type="color" value="#888888">
+        </label>
+        <label class="so-despesa" title="Conta de valor fixo (aluguel, internet): conta no mês, sem limite diário">
+            Fixa
+            <span><input name="fixa" type="checkbox"> conta de valor fixo</span>
+        </label>
+        <div class="acoes">
+            <button type="submit" id="btn-salvar-categoria">Criar categoria</button>
+            <button type="button" class="secundario" id="btn-cancelar-categoria">Cancelar</button>
+        </div>
+        <p id="msg-categoria" class="mensagem"></p>
+    </form>
+
+    <!-- Categorias de receita não aparecem na tabela do orçamento: ficam listadas aqui -->
+    <p class="aviso">Categorias de receita: <span id="lista-receitas"></span></p>
+</section>
+
 <!-- ===== 2. Avisos (preenchidos via JS; some quando não há nenhum) ===== -->
 <section id="lista-avisos" class="lista-avisos" hidden></section>
-
-<!-- ===== 3. Destaque do dia (só no mês atual) ===== -->
-<section id="destaque-hoje" class="destaque-hoje" hidden>
-    <span id="hoje-titulo">Hoje você ainda pode gastar</span>
-    <strong id="hoje-pode">–</strong>
-    <small id="hoje-detalhe"></small>
-</section>
 
 <!-- ===== 4. Cards do total ===== -->
 <section class="cards">
     <div class="card"><span>Orçamento do mês</span><strong id="tot-mensal">–</strong><small id="tot-divisao" class="aviso"></small></div>
     <div class="card"><span>Gasto até agora</span><strong id="tot-gasto">–</strong><small id="tot-percentual" class="aviso"></small></div>
     <div class="card destaque"><span>Ainda tenho</span><strong id="tot-restante">–</strong><small id="tot-dias" class="aviso"></small></div>
+    <div class="card"><span>Hoje</span><strong id="tot-hoje">–</strong><small id="tot-hoje-detalhe" class="aviso"></small></div>
     <div class="card"><span>Esta semana</span><strong id="tot-semana">–</strong><small id="tot-semana-detalhe" class="aviso"></small></div>
 </section>
 
@@ -62,23 +80,23 @@
         <thead>
             <tr>
                 <th>Categoria</th>
-                <th class="num">Planejado (R$)</th>
+                <th class="num">Valor por dia</th>
+                <th class="num">Planejado no mês</th>
                 <th class="num">Remanejado</th>
-                <th class="num">Diário</th>
+                <th class="num">Hoje</th>
                 <th class="num">Semana atual</th>
                 <th class="num">Gasto no mês</th>
                 <th class="num">Restante</th>
                 <th>Uso</th>
-                <th class="num">Pode hoje</th>
             </tr>
         </thead>
         <tbody id="corpo-tabela"></tbody>
         <tfoot id="rodape-tabela"></tfoot>
     </table>
 </section>
-<p class="aviso legenda" id="legenda-modo"></p>
-<p class="aviso legenda">Marque <b>fixa</b> nas contas de valor fixo (aluguel, internet...): elas contam no mês,
-    mas não entram no limite diário, semanal nem no "pode gastar hoje".</p>
+<p class="aviso legenda"><b>Fixa</b> (aluguel, internet...): você digita o valor do mês e ela não tem conta diária.
+    <b>Diária</b> (caixinha "fixa" desmarcada): clique em <b>Definir</b> e escolha quanto pode gastar por dia e em quais
+    dias da semana. O valor do mês é calculado com isso, e o que sobra ou passa num dia não muda os outros dias.</p>
 <p class="aviso legenda">Valores em <span class="negativo">vermelho</span> = negativado. Gasto em categoria sem orçamento: <b id="tot-sem-orc">–</b>.</p>
 
 <!-- ===== 6. Remanejamento ===== -->

@@ -4,18 +4,17 @@ Endpoints do orçamento. Só repassam para servicos/orcamento.py.
 
 URLs:
   GET    /api/orcamento?mes=AAAA-MM        -> orçamento calculado do mês (padrão: mês atual)
-  PUT    /api/orcamento                    -> salva {"mes": "AAAA-MM", "valores": {"1": 300, ...}}
+  PUT    /api/orcamento                    -> salva valores mensais {"mes": "AAAA-MM", "valores": {"1": 300, ...}}
   POST   /api/orcamento/copiar             -> copia do mês anterior {"mes": "AAAA-MM"}
   POST   /api/orcamento/remanejar          -> {"mes", "categoria_origem_id", "categoria_destino_id", "valor"}
   DELETE /api/orcamento/remanejar/<id>     -> desfaz um remanejamento
-  PUT    /api/orcamento/modo               -> {"modo": "proximo_dia" | "semana" | "mes"}
+  PUT    /api/orcamento/diario             -> {"mes", "categoria_id", "diario": 15, "dias_semana": [0,1,2,3,4]}
 """
 
 from datetime import date
 
 from flask import Blueprint, jsonify, request
 
-from servicos import configuracoes
 from servicos import orcamento as servico
 
 bp = Blueprint("api_orcamento", __name__, url_prefix="/api/orcamento")
@@ -68,11 +67,10 @@ def desfazer_remanejamento(remanejamento_id):
     return jsonify({"mensagem": mensagem})
 
 
-@bp.put("/modo")
-def mudar_modo():
-    """Salva para onde vão as sobras/excessos: próximo dia, semana ou mês."""
-    dados = request.get_json(silent=True) or {}
-    modo, erro = configuracoes.salvar("modo_redistribuicao", dados.get("modo"))
+@bp.put("/diario")
+def definir_diario():
+    """Salva o valor por dia e os dias da semana de uma categoria diária."""
+    mensagem, erro = servico.definir_diario(request.get_json(silent=True) or {})
     if erro:
         return jsonify({"erro": erro}), 400
-    return jsonify({"modo": modo})
+    return jsonify({"mensagem": mensagem})

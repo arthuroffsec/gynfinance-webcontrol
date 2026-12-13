@@ -61,6 +61,12 @@ COLUNAS_NOVAS = [
     # Ao criar a coluna, já marca as categorias padrão que costumam ser fixas.
     ("categorias", "fixa", "INTEGER NOT NULL DEFAULT 0",
      "UPDATE categorias SET fixa = 1 WHERE nome IN ('Moradia', 'Contas fixas')"),
+    # Categoria arquivada (0): some das listas, mas o histórico de lançamentos continua
+    ("categorias", "ativa", "INTEGER NOT NULL DEFAULT 1", None),
+    # Orçamento DIÁRIO definido pelo usuário (categorias não fixas):
+    # valor por dia + dias da semana em que vale ("0,1,2,3,4" = seg a sex)
+    ("orcamentos", "valor_diario", "REAL", None),
+    ("orcamentos", "dias_semana", "TEXT", None),
 ]
 
 

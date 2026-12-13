@@ -65,9 +65,68 @@ function avisar(texto, tipo = "ok") {
     aviso.className = `aviso-flutuante aviso-${tipo}`;
     // Ícone + texto: o tipo não depende só da cor
     aviso.textContent = (tipo === "erro" ? "⚠ " : "✓ ") + texto;
-    aviso.addEventListener("click", () => aviso.remove());   // clicar fecha
+    // Ao sair, toca a animação "saindo" e só então remove (sem animação: remove na hora)
+    const fechar = () => {
+        if (aviso.classList.contains("saindo")) return;
+        if (MENOS_MOVIMENTO) return aviso.remove();
+        aviso.classList.add("saindo");
+        aviso.addEventListener("animationend", () => aviso.remove(), { once: true });
+    };
+    aviso.addEventListener("click", fechar);   // clicar fecha
     caixa.appendChild(aviso);
-    setTimeout(() => aviso.remove(), tipo === "erro" ? 8000 : 4000);
+    setTimeout(fechar, tipo === "erro" ? 8000 : 4000);
+}
+
+
+/* ===================================================================
+ * VISUAL: animações, estados vazios
+ * =================================================================== */
+
+/** true quando o sistema pede "reduzir animações": aí tudo aparece pronto. */
+const MENOS_MOVIMENTO = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Mostra um número "contando" até o valor final (~0,6 s).
+ * Começa do último valor mostrado nesse elemento, então trocar o filtro também anima.
+ *   formatar: função que transforma o número em texto (padrão: R$).
+ * Ex.: animarNumero(document.getElementById("kpi-receitas"), 1234.5);
+ */
+function animarNumero(el, valor, formatar = formatarReais) {
+    const destino = Number(valor) || 0;
+    const inicio = Number(el.dataset.valor ?? 0);
+    el.dataset.valor = destino;
+    cancelAnimationFrame(el._quadro);
+
+    if (MENOS_MOVIMENTO || inicio === destino) {
+        el.textContent = formatar(destino);
+        return;
+    }
+    const duracao = 600;
+    const t0 = performance.now();
+    const passo = (agora) => {
+        const t = Math.min((agora - t0) / duracao, 1);
+        const suave = 1 - Math.pow(1 - t, 3);          // começa rápido e freia no fim
+        el.textContent = formatar(t === 1 ? destino : inicio + (destino - inicio) * suave);
+        if (t < 1) el._quadro = requestAnimationFrame(passo);
+    };
+    el._quadro = requestAnimationFrame(passo);
+}
+
+/**
+ * HTML de um "estado vazio": ícone grande + texto + (opcional) link de ação.
+ *   icone: nome do ícone do base.html, sem o "i-" (ex.: "vazio", "contas")
+ *   link:  { href, texto }
+ * Ex.: caixa.innerHTML = estadoVazio("vazio", "Nenhuma despesa no período.");
+ */
+function estadoVazio(icone, texto, link = null) {
+    const acao = link ? `<a class="botao-link secundario" href="${link.href}">${escaparHtml(link.texto)}</a>` : "";
+    return `<div class="vazio"><svg class="icone"><use href="#i-${icone}"/></svg>` +
+           `<p>${escaparHtml(texto)}</p>${acao}</div>`;
+}
+
+/** O mesmo estado vazio, numa linha de tabela que ocupa todas as colunas. */
+function linhaVazia(colunas, icone, texto, link = null) {
+    return `<tr><td colspan="${colunas}" class="celula-vazia">${estadoVazio(icone, texto, link)}</td></tr>`;
 }
 
 /*
@@ -161,7 +220,12 @@ function corDoTema(variavel) {
  * =================================================================== */
 document.getElementById("seletor-tema")?.addEventListener("change", async (evento) => {
     const tema = evento.target.value;
-    document.documentElement.dataset.tema = tema;          // troca as cores imediatamente
+    const raiz = document.documentElement;
+    // Por 350ms as cores mudam com transição suave (a classe sai logo depois: sem custo no resto do tempo)
+    raiz.classList.add("trocando-tema");
+    clearTimeout(raiz._fimTroca);
+    raiz._fimTroca = setTimeout(() => raiz.classList.remove("trocando-tema"), 350);
+    raiz.dataset.tema = tema;                              // troca as cores imediatamente
     document.dispatchEvent(new CustomEvent("tema-alterado", { detail: tema }));
     try {
         await chamarApi("/api/configuracoes/tema", "PUT", { valor: tema });   // salva
@@ -169,18 +233,6 @@ document.getElementById("seletor-tema")?.addEventListener("change", async (event
         avisar("Não foi possível salvar o tema: " + erro.message, "erro");
     }
 });
-
-/*
- * Celular: o menu é uma faixa que rola para o lado.
- * Ao abrir a página, rola a faixa até o item da página atual ficar visível.
- */
-(function mostrarItemAtivoDoMenu() {
-    const menu = document.querySelector(".menu");
-    const ativo = menu?.querySelector("a.ativo");
-    if (menu && ativo && menu.scrollWidth > menu.clientWidth) {
-        menu.scrollLeft = ativo.offsetLeft - (menu.clientWidth - ativo.offsetWidth) / 2;
-    }
-})();
 
 /**
  * Protege texto antes de colocar dentro do HTML
@@ -190,4 +242,90 @@ function escaparHtml(texto) {
     const div = document.createElement("div");
     div.textContent = texto ?? "";
     return div.innerHTML;
+}
+
+
+/* ===================================================================
+ * LANÇAMENTOS RECORRENTES: lista "Para lançar"
+ * Usada na tela Lançamentos e no Painel.
+ * =================================================================== */
+
+/** Diferença em dias entre duas datas 'AAAA-MM-DD' (b - a). */
+function diasEntre(aISO, bISO) {
+    const a = new Date(aISO + "T00:00"), b = new Date(bISO + "T00:00");
+    return Math.round((b - a) / 86400000);
+}
+
+/** "hoje", "amanhã", "em 3 dias · 16/12" ou "⚠ venceu 10/12". */
+function textoQuando(dataISOPrevista) {
+    const faltam = diasEntre(hojeISO(), dataISOPrevista);
+    const curta = formatarData(dataISOPrevista).slice(0, 5);
+    if (faltam < 0) return `⚠ venceu ${curta}`;
+    if (faltam === 0) return "hoje";
+    if (faltam === 1) return `amanhã · ${curta}`;
+    return `em ${faltam} dias · ${curta}`;
+}
+
+/**
+ * Desenha a lista "Para lançar" dentro de 'caixa'.
+ *   dados:      resposta de GET /api/recorrencias/pendentes
+ *   aoConcluir: função(acao, resposta) chamada depois de Lançar ou Pular
+ *   opcoes.vazio: texto quando não há nada (sem ele, a caixa some)
+ *   opcoes.link:  mostra o link "ver em Lançamentos" no título
+ */
+function desenharPendentes(caixa, dados, aoConcluir, opcoes = {}) {
+    const lista = dados.pendentes;
+    if (lista.length === 0) {
+        caixa.hidden = !opcoes.vazio;
+        caixa.innerHTML = opcoes.vazio ? `<h4>Para lançar</h4><p class="aviso">${escaparHtml(opcoes.vazio)}</p>` : "";
+        return;
+    }
+    caixa.hidden = false;
+
+    const vencidas = dados.vencidas ? ` · <span class="pendente-vencidas">${dados.vencidas} até hoje</span>` : "";
+    const link = opcoes.link ? '<a href="/lancamentos#secao-recorrentes">ver em Lançamentos</a>' : "";
+    caixa.innerHTML = `
+        <div class="cabecalho-box"><h4>Para lançar (${lista.length})${vencidas}</h4>${link}</div>
+        <ul class="lista-pendentes">${lista.map(p => {
+            const onde = p.tipo === "transferencia"
+                ? `Transferência · ${escaparHtml(p.conta_nome)} → ${escaparHtml(p.conta_destino_nome)}`
+                : `<span class="bolinha" style="background:${p.categoria_cor}"></span>${escaparHtml(p.categoria_nome)} · ${escaparHtml(p.conta_nome)}`;
+            const classe = p.atrasada ? "atrasada" : (p.eh_hoje ? "hoje" : "");
+            return `
+            <li class="pendente ${classe}" data-rec="${p.recorrencia_id}" data-data="${p.data_prevista}"
+                data-descricao="${escaparHtml(p.descricao)}">
+                <span class="pendente-quando">${textoQuando(p.data_prevista)}</span>
+                <span class="pendente-desc">
+                    <b>${escaparHtml(p.descricao)}</b>
+                    <small>${onde} · ${escaparHtml(p.texto_frequencia)}</small>
+                </span>
+                <input type="number" step="0.01" min="0.01" value="${Number(p.valor).toFixed(2)}"
+                       aria-label="Valor de ${escaparHtml(p.descricao)} (pode ajustar)" title="Pode ajustar o valor só desta vez">
+                <button type="button" data-acao="lancar">Lançar</button>
+                <button type="button" class="secundario" data-acao="pular">Pular</button>
+            </li>`;
+        }).join("")}</ul>`;
+
+    // Um único "ouvinte" para todos os botões (onclick substitui o anterior a cada desenho)
+    caixa.onclick = async (evento) => {
+        const botao = evento.target.closest("button[data-acao]");
+        if (!botao) return;
+        const item = botao.closest(".pendente");
+        const { rec, data, descricao } = item.dataset;
+        const acao = botao.dataset.acao;
+
+        if (acao === "pular" &&
+            !confirm(`Pular "${descricao}" de ${formatarData(data)}?\nNada será lançado nessa data.`)) return;
+
+        item.querySelectorAll("button, input").forEach(el => el.disabled = true);
+        try {
+            const corpo = { data_prevista: data };
+            if (acao === "lancar") corpo.valor = item.querySelector("input").value;
+            const resposta = await chamarApi(`/api/recorrencias/${rec}/${acao}`, "POST", corpo);
+            aoConcluir(acao, resposta);
+        } catch (erro) {
+            avisar(erro.message, "erro");
+            item.querySelectorAll("button, input").forEach(el => el.disabled = false);
+        }
+    };
 }

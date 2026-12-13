@@ -1,0 +1,453 @@
+=============================================================================
+  GYN FINANCES - COMO O PROJETO ESTÁ ESTRUTURADO E PARA ONDE ELE PODE IR
+=============================================================================
+Situação em 12/12/2026: as 8 etapas do plano original estão prontas e no
+GitHub. São cerca de 7.100 linhas, todas comentadas em português.
+
+Índice
+  PARTE 1 - COMO O PROJETO ESTÁ ESTRUTURADO
+    1.1  Visão geral (as 3 camadas)
+    1.2  Mapa de pastas e arquivos
+    1.3  Banco de dados (tabelas)
+    1.4  Regras de cálculo mais importantes
+    1.5  Caminho de um clique (exemplo completo)
+    1.6  Decisões de projeto e por quê
+  PARTE 2 - PONTOS FRACOS ATUAIS (o que melhorar)
+  PARTE 3 - IDEIAS DE FUNCIONALIDADES NOVAS
+  PARTE 4 - MELHORIAS TÉCNICAS (qualidade do código)
+  PARTE 5 - COMO ALAVANCAR O PROJETO
+  PARTE 6 - SUGESTÃO DE ORDEM (roteiro)
+
+
+=============================================================================
+PARTE 1 - COMO O PROJETO ESTÁ ESTRUTURADO
+=============================================================================
+
+1.1 Visão geral (as 3 camadas)
+-----------------------------------------------------------------------------
+O sistema roda no seu computador: "python app.py" e abrir
+http://localhost:5000. Ele tem três camadas, cada uma com uma função só:
+
+  [ NAVEGADOR ]  templates/ (HTML) + static/js (JavaScript) + static/css
+        |        Mostra as telas e chama a API. Não faz conta de dinheiro.
+        |  pedidos HTTP com JSON (ex.: GET /api/orcamento?mes=2026-12)
+        v
+  [ ROTAS ]      rotas/api_*.py (Flask Blueprints)
+        |        "Porteiros": leem o pedido, chamam o serviço, devolvem JSON.
+        |        São finas de propósito: quase nenhuma regra fica aqui.
+        v
+  [ SERVIÇOS ]   servicos/*.py
+        |        Toda a regra de negócio: saldos, parcelas, orçamento,
+        |        orçamento diário definido por você, análises, backup, validação.
+        v
+  [ BANCO ]      banco/financeiro.db (SQLite, um arquivo só)
+
+Por que isso importa: para mudar uma REGRA, mexa só em servicos/. Para
+mudar a APARÊNCIA, mexa só em templates/, static/js ou static/css. Uma
+camada não precisa saber como a outra funciona por dentro.
+
+
+1.2 Mapa de pastas e arquivos
+-----------------------------------------------------------------------------
+financeiro/
+|
+|-- app.py ................. Ponto de partida. Cria o Flask, cria/atualiza o
+|                            banco, faz o backup automático do dia, registra
+|                            as rotas e as páginas e trata erros (404, 500...)
+|                            com mensagens amigáveis.
+|-- requirements.txt ....... Única dependência: flask.
+|-- intuito.txt ............ A ideia original do projeto.
+|-- README.md .............. Vitrine do GitHub (prints, como rodar, API).
+|
+|-- banco/
+|   |-- schema.sql ......... Cria as tabelas e as 11 categorias padrão.
+|   |-- conexao.py ......... conectar(), inicializar_banco() e as MIGRAÇÕES
+|   |                        (COLUNAS_NOVAS: colunas acrescentadas depois,
+|   |                        aplicadas sozinhas em bancos antigos).
+|   |-- financeiro.db ...... Seus dados (fora do git).
+|   +-- backups/ ........... Cópias de segurança (fora do git).
+|
+|-- servicos/ (REGRAS)
+|   |-- contas.py .......... Saldo das contas, total devido e limite disponível
+|   |                        do cartão, patrimônio, arquivar conta.
+|   |-- faturas.py ......... Faturas do cartão pelo ciclo (fechamento e
+|   |                        vencimento), pagamentos quitando da mais antiga,
+|   |                        situação (aberta/fechada/atrasada/paga/futura).
+|   |-- transacoes.py ...... Criar/editar/excluir lançamentos e dividir em
+|   |                        parcelas (centavos exatos, a última absorve a
+|   |                        diferença).
+|   |-- recorrencias.py .... Lançamentos recorrentes (mensal/semanal/anual):
+|   |                        datas das ocorrências, "Para lançar", lançar
+|   |                        com valor ajustável, pular, pausar.
+|   |-- categorias.py ...... Criar, editar, arquivar categorias; marcar "fixa".
+|   |-- orcamento.py ....... O coração do app: fixa (valor do mês) ou diária
+|   |                        (valor por dia + dias da semana), avisos de estouro,
+|   |                        remanejamento entre categorias.
+|   |-- relatorios.py ...... Dados do Painel e do Calendário.
+|   |-- analises.py ........ Comparar meses, médias por categoria, histórico,
+|   |                        maiores gastos, "onde mais gasto".
+|   |-- exportar.py ........ CSV no formato do Excel brasileiro.
+|   |-- backup.py .......... Backup automático/manual, importar, restaurar.
+|   |-- configuracoes.py ... Preferências salvas (tema).
+|   +-- validacao.py ....... Regras comuns: número em R$, datas, tamanho
+|                            dos textos.
+|
+|-- rotas/ (API JSON, uma por assunto)
+|   |-- api_contas.py         /api/contas
+|   |-- api_categorias.py     /api/categorias
+|   |-- api_transacoes.py     /api/transacoes
+|   |-- api_recorrencias.py   /api/recorrencias
+|   |-- api_orcamento.py      /api/orcamento
+|   |-- api_relatorios.py     /api/relatorios/painel e /calendario
+|   |-- api_analises.py       /api/analises
+|   |-- api_exportar.py       /api/exportar/*.csv
+|   |-- api_backup.py         /api/backup
+|   +-- api_configuracoes.py  /api/configuracoes
+|
+|-- templates/ (PÁGINAS HTML, todas "estendem" o base.html)
+|   |-- base.html .......... Menu lateral, seletor de tema, avisos flutuantes.
+|   |-- painel.html, contas.html, lancamentos.html, orcamento.html,
+|   |   calendario.html, analises.html, backup.html
+|   +-- erro.html .......... Página de erro amigável.
+|
+|-- static/
+|   |-- css/estilo.css ..... Todo o visual. No topo ficam os 4 TEMAS
+|   |                        (variáveis CSS); no fim, as regras para celular.
+|   +-- js/
+|       |-- comum.js ....... Usado por todas as telas: formatarReais,
+|       |                    chamarApi, datas, avisar(), troca de tema,
+|       |                    virada do dia.
+|       +-- painel.js, contas.js, lancamentos.js, orcamento.js,
+|           calendario.js, analises.js, backup.js  (um por tela)
+|
++-- docs/imagens/ .......... Prints usados no README.
+
+
+1.3 Banco de dados (tabelas)
+-----------------------------------------------------------------------------
+  contas          id, nome, tipo (corrente/credito/dinheiro/investimento),
+                  saldo_inicial, limite, dia_fechamento, dia_vencimento,
+                  ativa (0 = arquivada), criada_em
+  categorias      id, nome, tipo (despesa/receita), cor, fixa,
+                  ativa (0 = arquivada)
+  transacoes      id, data, descricao, valor (sempre positivo), tipo
+                  (despesa/receita/transferencia), categoria_id, conta_id,
+                  conta_destino_id, parcela_atual, total_parcelas,
+                  grupo_parcela (liga as parcelas), observacao
+  orcamentos      categoria_id + mes (AAAA-MM) -> valor_mensal
+  remanejamentos  mes, categoria de origem, categoria de destino, valor
+  recorrencias    molde do lançamento (descrição, valor, tipo, categoria,
+                  contas) + frequencia (mensal/semanal/anual), data_inicio,
+                  data_fim (opcional), ativa (0 = pausada)
+  recorrencia_baixas  o que foi feito com cada ocorrência: recorrencia_id +
+                  data_prevista -> 'lancado' (transacao_id) ou 'pulado'
+  configuracoes   chave -> valor (tema)
+
+Regra de ouro: SALDOS NUNCA SÃO GRAVADOS. São sempre calculados a partir
+dos lançamentos, por isso nunca ficam desatualizados.
+
+
+1.4 Regras de cálculo mais importantes
+-----------------------------------------------------------------------------
+- Saldo da conta = saldo inicial + receitas - despesas +/- transferências.
+- Cartão: total devido = gastos - pagamentos (inclui parcelas futuras);
+  disponível = limite - total devido.
+  Pagar a fatura = transferência da conta corrente para o cartão.
+- Fatura (com dia de fechamento): tem as compras do fechamento anterior
+  até a véspera do fechamento; compra NO dia do fechamento vai para a
+  seguinte (melhor dia de compra). Vence no mesmo mês se o dia de
+  vencimento é depois do fechamento, senão no mês seguinte. Parcelas caem
+  uma em cada fatura. Pagamentos quitam da fatura mais antiga para a mais
+  nova; o que sobra vira crédito.
+- Orçamento efetivo = planejado + recebido - enviado (remanejamentos).
+- Categoria FIXA (aluguel, contas): você digita o valor do mês. Sem conta
+  diária nem semanal.
+- Categoria DIÁRIA (fixa desmarcada): VOCÊ define o valor por dia e os dias
+  da semana em que ele vale (ex.: R$ 15, seg-sex). Valor do mês = valor por
+  dia x dias marcados no mês (recalculado ao copiar para outro mês).
+  Não existe redistribuição automática: sobra ou excesso de um dia não
+  muda os outros dias; só o saldo do mês acompanha tudo.
+- Orçado do dia = soma do valor por dia das categorias que valem naquele
+  dia. Semana (seg a dom) = soma do orçado dos dias da semana.
+- Avisos: dia (gasto > orçado do dia), semana e mês (gasto > efetivo).
+- Calendário: cada dia mostra o gasto, o orçado e o saldo do mês ao fim
+  daquele dia (por categoria, no detalhe).
+- Remanejamento mexe só no saldo do mês, não no orçado de cada dia.
+- Recorrentes: nada é lançado sozinho. Ocorrência sem baixa, entre 60 dias
+  atrás e 7 dias à frente, aparece em "Para lançar" (Lançamentos e Painel).
+  Mensal usa o dia da data de início (31 vira o último dia nos meses
+  curtos). Apagar o lançamento gerado faz a ocorrência voltar a pendente.
+- "Hoje" é sempre a data real. As telas abertas se atualizam sozinhas
+  quando o dia vira.
+
+
+1.5 Caminho de um clique (exemplo: lançar um gasto)
+-----------------------------------------------------------------------------
+  1. Você preenche o formulário em Lançamentos e clica em Salvar.
+  2. lancamentos.js chama chamarApi("/api/transacoes", "POST", dados).
+  3. rotas/api_transacoes.py recebe e chama servicos/transacoes.py.
+  4. transacoes.py valida (validacao.py), divide em parcelas e grava.
+  5. A rota pede a orcamento.py os avisos da categoria (estourou o dia?
+     a semana? o mês?).
+  6. Volta um JSON {criados, avisos}; a tela mostra a mensagem e o aviso
+     vermelho com o botão "Cobrir com outra categoria".
+
+
+1.6 Decisões de projeto e por quê
+-----------------------------------------------------------------------------
+- SQLite com SQL escrito à mão (sem ORM): mais fácil de ler e aprender.
+- JavaScript puro (sem React/Vue): nada para compilar, roda em qualquer
+  lugar.
+- Chart.js só no Painel; o resto dos gráficos é HTML/CSS (funciona sem
+  internet e troca de tema na hora).
+- Cores dos gráficos validadas para daltonismo; status sempre com ícone
+  e texto, nunca só com a cor.
+- Nomes em português e comentários bloco a bloco: o código serve também
+  como material de estudo.
+
+
+=============================================================================
+PARTE 2 - PONTOS FRACOS ATUAIS (o que melhorar primeiro)
+=============================================================================
+Ordem: do que mais faz falta no uso do dia a dia para o menos urgente.
+
+ 1. [FEITO] Criar, renomear, mudar cor e remover categorias pela tela de
+    Orçamento ("+ Nova categoria", ✎ e 🗑). Categoria já usada (ou padrão)
+    é arquivada em vez de apagada. Falta ainda: mesclar duas categorias.
+
+ 2. [FEITO] FATURA DO CARTÃO COM CICLO: o card mostra a fatura atual, a
+    fatura a pagar (ou atrasada), as parcelas das próximas faturas e o
+    melhor dia de compra. "Ver faturas" lista cada fatura com os
+    lançamentos e tem o botão de pagar. Lançamentos mostra em qual fatura
+    a compra vai entrar, e o Painel avisa fatura atrasada ou vencendo.
+
+ 3. [FEITO] LANÇAMENTOS RECORRENTES: "Repetir" no formulário de
+    Lançamentos (todo mês/semana/ano, com data final opcional). No dia, a
+    conta aparece em "Para lançar" com o valor preenchido; você lança com
+    um clique (ajustando o valor, se mudou) ou pula aquela vez.
+
+ 4. DÍVIDAS NÃO TÊM TELA PRÓPRIA.
+    A descrição do repositório fala em "organizar suas dívidas", mas não
+    existe controle de empréstimo, financiamento ou acordo (quanto falta,
+    juros, parcelas, quando quita).
+
+ 5. NÃO HÁ TESTES AUTOMÁTICOS NO REPOSITÓRIO.
+    Os testes foram feitos durante o desenvolvimento, mas não ficaram
+    salvos. Uma mudança futura pode quebrar uma conta sem ninguém perceber
+    (ver Parte 4).
+
+ 6. O PAINEL PRECISA DE INTERNET (Chart.js vem de um CDN).
+    Sem internet, o gráfico de evolução não aparece. Basta baixar o
+    arquivo chart.umd.min.js para static/js/vendor/.
+
+ 7. NÃO HÁ LOGIN.
+    Tudo bem para uso pessoal no próprio computador. Antes de colocar na
+    internet ou na rede da casa é OBRIGATÓRIO ter login (ver Parte 5).
+
+ 8. O app roda com debug=True.
+    Ótimo para desenvolver (recarrega sozinho), mas nunca deve ser exposto
+    na rede assim. Separar um modo "desenvolvimento" de um modo "uso".
+
+ 9. ARREDONDAMENTO COM float.
+    Os valores são arredondados para centavos e o sistema funciona bem.
+    Mesmo assim, o jeito mais seguro para dinheiro é guardar centavos como
+    número inteiro (R$ 12,50 -> 1250). Isso exige uma migração cuidadosa.
+
+10. AS DÚVIDAS QUE FICARAM ABERTAS NA CONVERSA:
+    - (resolvido) parcelas seguem o fechamento da fatura;
+    - (resolvido) o "pode gastar hoje" automático e o "sobrou" do calendário
+      foram substituídos pelo orçamento diário definido pelo usuário.
+
+
+=============================================================================
+PARTE 3 - IDEIAS DE FUNCIONALIDADES NOVAS
+=============================================================================
+
+3.1 Para o dia a dia (rápidas de fazer e muito úteis)
+-----------------------------------------------------------------------------
+- Categorias: ÍCONE e MESCLAR duas categorias (criar/editar/arquivar já existe).
+- (feito) LANÇAMENTOS RECORRENTES. Falta: notificação fora do app.
+- LANÇAMENTO RÁPIDO: um campo único em que se digita "mercado 35,90" e o
+  app entende a categoria e o valor pelo histórico.
+- Sugestão automática de categoria pela descrição: se "Uber" foi sempre
+  Transporte, já vem preenchido.
+- ETIQUETAS (tags) além da categoria: "viagem-praia", "presente-mãe".
+  Assim dá para saber quanto custou a viagem inteira.
+- DUPLICAR um lançamento, e editar vários de uma vez (trocar a categoria
+  de 20 lançamentos).
+- ANEXAR FOTO do comprovante ou da nota fiscal.
+
+3.2 Planejamento (o que faz o app ser diferente dos outros)
+-----------------------------------------------------------------------------
+- METAS / CAIXINHAS: "Viagem: R$ 3.000 até julho". O app calcula quanto
+  guardar por mês e mostra o progresso.
+- CONTROLE DE DÍVIDAS: saldo devedor, juros, parcelas e data de quitação.
+  Comparar as estratégias "bola de neve" (menor dívida primeiro) e
+  "avalanche" (maior juro primeiro).
+- PREVISÃO DO MÊS: "no ritmo atual você vai terminar dezembro com
+  R$ 340 sobrando", somando recorrentes e parcelas futuras.
+- FLUXO DE CAIXA FUTURO: um gráfico dos próximos 3 meses com salário,
+  contas fixas e parcelas já agendadas.
+- (feito) FATURA DO CARTÃO com ciclo, vencimento e "melhor dia de compra".
+- ORÇAMENTO 50/30/20: sugerir o orçamento a partir da renda (50% essencial,
+  30% desejos, 20% guardar).
+- RESERVA DE EMERGÊNCIA: quantos meses de gastos ela cobre.
+- INVESTIMENTOS: aportes, rendimento e evolução do patrimônio.
+
+3.3 Trazer dados de fora (acaba com a digitação)
+-----------------------------------------------------------------------------
+- IMPORTAR EXTRATO do banco: OFX (quase todo banco exporta) e CSV do
+  Nubank, Inter etc. A tela mostra os lançamentos, você confirma e eles
+  entram. Precisa evitar duplicados.
+- Ler o PDF da fatura do cartão.
+- Open Finance (o sistema oficial do Banco Central): conecta direto no
+  banco. Exige um provedor pago (Pluggy, Belvo) e cuidado com segurança.
+
+3.4 Inteligência (IA)
+-----------------------------------------------------------------------------
+Usando um modelo de IA (por exemplo, a API do Claude):
+- Categorizar lançamentos importados automaticamente.
+- RESUMO DO MÊS em texto: "Você gastou 18% a mais em Lazer que a média;
+  o maior aumento foi Cinema (4 vezes)".
+- PERGUNTAS em linguagem natural: "quanto gastei com Uber em 2026?".
+- Detectar assinaturas esquecidas e cobranças repetidas.
+Cuidado: são dados financeiros pessoais. Deixar claro o que é enviado e
+permitir desligar.
+
+3.5 Avisos e hábitos
+-----------------------------------------------------------------------------
+- Notificação: "faltam 3 dias para a fatura vencer", "você passou 80% de
+  Alimentação".
+- Resumo semanal por e-mail ou Telegram.
+- Sequência ("12 dias dentro do limite!") e conquistas, para criar o
+  hábito de anotar os gastos.
+- Relatório mensal em PDF para guardar ou imprimir.
+
+
+=============================================================================
+PARTE 4 - MELHORIAS TÉCNICAS (qualidade do código)
+=============================================================================
+1. TESTES AUTOMÁTICOS COM PYTEST (o mais importante)
+   - pasta tests/ com um banco temporário por teste;
+   - casos que já foram conferidos à mão e merecem virar teste: parcelas
+     (100/3 = 33,33 + 33,33 + 33,34), orçamento diário (R$ 15 seg-sex =
+     R$ 345 em dez/2026), datas das recorrências (31 -> fim do mês),
+     categorias fixas, comparação "até o mesmo dia", validação
+     (nan, inf, 1.234,56), backup e restauração;
+   - rodar com: python -m pytest
+
+2. GITHUB ACTIONS (CI): roda os testes sozinho a cada push e mostra um
+   selo verde/vermelho no README.
+
+3. CONFIGURAÇÃO POR VARIÁVEIS DE AMBIENTE: caminho do banco, porta e modo
+   debug, em vez de fixos no código.
+
+4. DINHEIRO EM CENTAVOS (inteiros) no banco, com uma migração que converte
+   os dados existentes (fazer um backup antes!).
+
+5. CHART.JS LOCAL (sem CDN), para funcionar 100% offline.
+
+6. VERSÃO DO BANCO: hoje as migrações são só "colunas novas". Uma tabela
+   schema_versao com migrações numeradas (001, 002...) aguenta mudanças
+   maiores (renomear coluna, criar índice, converter centavos).
+
+7. ÍNDICES no banco para quando houver muitos anos de dados (por exemplo,
+   transacoes(categoria_id, data)). Hoje ainda não faz falta.
+
+8. FORMATADOR E VERIFICADOR DE CÓDIGO: ruff (Python) e prettier (JS), para
+   manter o estilo igual em todos os arquivos.
+
+9. ACESSIBILIDADE: revisar a navegação pelo teclado em todas as telas e o
+   contraste dos 4 temas.
+
+10. EMPACOTAR: gerar um .exe com PyInstaller, para abrir com dois cliques
+    sem precisar instalar o Python.
+
+
+=============================================================================
+PARTE 5 - COMO ALAVANCAR O PROJETO
+=============================================================================
+
+5.1 Como projeto de portfólio (custo zero, efeito imediato)
+-----------------------------------------------------------------------------
+- O README já tem prints. Falta:
+    * um GIF curto (lançar um gasto e ver o card "Hoje" e o calendário
+      mudarem);
+    * uma seção "O que aprendi / decisões técnicas" (a Parte 1.6 deste
+      arquivo serve de base).
+- Testes + selo do CI no README mostram profissionalismo.
+- Uma LICENÇA (MIT, por exemplo), para outras pessoas poderem usar.
+- "Topics" no GitHub: flask, sqlite, personal-finance, budget, python.
+- Uma DEMO ONLINE com dados de exemplo (Render, Railway ou PythonAnywhere),
+  só com dados falsos e reiniciando todo dia.
+- Postar no LinkedIn: o problema (orçamento diário que você entende), um
+  GIF e o link.
+
+5.2 Para uso real por mais pessoas
+-----------------------------------------------------------------------------
+Passos, em ordem:
+  1. .exe para Windows -> qualquer pessoa usa no próprio PC, os dados
+     continuam só com ela (o caminho mais simples e seguro).
+  2. PWA (o site "instalável" no celular) rodando na rede de casa -> lançar
+     gastos pelo celular na hora da compra. Precisa de login.
+  3. Versão online multiusuário -> login com senha forte, HTTPS, cada
+     usuário vê só os próprios dados, backup no servidor, política de
+     privacidade (LGPD). Aqui o projeto deixa de ser pessoal e vira
+     produto: é bem mais trabalho e responsabilidade.
+
+5.3 Diferenciais para destacar (o que outros apps não fazem bem)
+-----------------------------------------------------------------------------
+- Orçamento diário que VOCÊ define (valor por dia + dias da semana),
+  sem contas automáticas difíceis de entender.
+- O remanejamento entre categorias, com histórico.
+- A comparação justa "até o mesmo dia".
+- Funciona offline, os dados são seus (arquivo local) e o backup é fácil.
+Esses pontos devem estar no topo do README e em qualquer apresentação.
+
+5.4 Ideias de produto (se um dia virar algo maior)
+-----------------------------------------------------------------------------
+- Modo CASAL/FAMÍLIA: orçamento compartilhado, cada um lança do seu
+  celular.
+- Modo MEI/AUTÔNOMO: separar dinheiro pessoal e do negócio, calcular o
+  pró-labore e lembrar do DAS.
+- Modo EDUCAÇÃO FINANCEIRA: explicações curtas em cada tela, desafios
+  ("30 dias sem delivery").
+- Modelo freemium: grátis local, pago com sincronização na nuvem e
+  importação automática de extratos.
+
+
+=============================================================================
+PARTE 6 - SUGESTÃO DE ORDEM (roteiro)
+=============================================================================
+Feito para dar resultado rápido no começo e deixar o que é grande para
+depois.
+
+  FASE A - Completar o básico (o que mais faz falta no uso)
+    1. Tela de categorias (feito: criar/editar/arquivar na tela Orçamento)
+    2. Lançamentos recorrentes (feito)
+    3. Fatura do cartão com ciclo (feito)
+    4. Chart.js local (funcionar offline)
+
+  FASE B - Segurança para crescer
+    5. Testes com pytest + GitHub Actions
+    6. Dinheiro em centavos + versão do banco
+    7. Configuração por variáveis de ambiente (debug desligado no uso)
+
+  FASE C - Planejamento (o diferencial)
+    8. Metas / caixinhas
+    9. Controle de dívidas
+   10. Previsão do fim do mês e fluxo de caixa futuro
+
+  FASE D - Menos digitação
+   11. Importar extrato OFX/CSV
+   12. Sugestão automática de categoria (histórico; depois IA)
+
+  FASE E - Alcance
+   13. .exe para Windows
+   14. PWA + login para usar pelo celular
+   15. Demo online, GIF no README, post no LinkedIn
+
+Dica: siga o mesmo ritmo usado até aqui. Uma etapa de cada vez, cada uma
+terminando testada, com print e push.
+
+=============================================================================

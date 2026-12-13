@@ -6,6 +6,7 @@
     1. Cards de resumo (total em contas, faturas, limite livre, líquido)
     2. Formulário para adicionar/editar conta
     3. Lista de contas (preenchida pelo static/js/contas.js)
+    4. Faturas do cartão escolhido (abre ao clicar em "Ver faturas"/"Pagar")
 #}
 
 {% block titulo %}Contas{% endblock %}
@@ -16,7 +17,7 @@
 <!-- ===== 1. Cards de resumo (valores preenchidos via JS) ===== -->
 <section class="cards">
     <div class="card"><span>Saldo em contas</span><strong id="resumo-contas">–</strong></div>
-    <div class="card"><span>Faturas em aberto</span><strong id="resumo-faturas">–</strong></div>
+    <div class="card"><span>Devido nos cartões</span><strong id="resumo-faturas">–</strong><small class="aviso">inclui parcelas futuras</small></div>
     <div class="card"><span>Limite disponível</span><strong id="resumo-limite">–</strong></div>
     <div class="card destaque"><span>Líquido (contas − faturas)</span><strong id="resumo-liquido">–</strong></div>
 </section>
@@ -52,9 +53,11 @@
         </label>
         <label class="so-cartao">Dia de fechamento
             <input name="dia_fechamento" type="number" min="1" max="31">
+            <small class="dica">compra nesse dia já vai para a fatura seguinte</small>
         </label>
         <label class="so-cartao">Dia de vencimento
             <input name="dia_vencimento" type="number" min="1" max="31">
+            <small class="dica">dia de pagar a fatura</small>
         </label>
 
         <div class="acoes">
@@ -67,6 +70,43 @@
 
 <!-- ===== 3. Lista de contas ===== -->
 <section id="lista-contas" class="lista-contas"></section>
+
+<!-- ===== 4. Faturas do cartão ===== -->
+<section class="painel-box" id="secao-faturas" hidden>
+    <div class="cabecalho-box">
+        <h3 id="titulo-faturas">Faturas</h3>
+        <button type="button" class="link" id="fechar-faturas">Fechar ✕</button>
+    </div>
+    <div class="barra-mes">
+        <label class="campo-inline">Fatura
+            <select id="escolha-fatura"></select>
+        </label>
+        <span id="credito-cartao" class="aviso"></span>
+    </div>
+    <section class="cards" id="cards-fatura"></section>
+
+    <!-- Pagar: cria uma transferência da conta escolhida para o cartão -->
+    <form id="form-pagar" class="form-grid">
+        <label>Pagar com
+            <select name="conta_id"></select>
+        </label>
+        <label>Valor (R$)
+            <input name="valor" type="number" step="0.01" min="0.01" required>
+        </label>
+        <label>Data
+            <input name="data" type="date" required>
+        </label>
+        <div class="acoes"><button type="submit">Registrar pagamento</button></div>
+        <p id="msg-pagar" class="mensagem"></p>
+    </form>
+
+    <table class="tabela">
+        <thead>
+            <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="num">Valor</th></tr>
+        </thead>
+        <tbody id="corpo-fatura"></tbody>
+    </table>
+</section>
 {% endblock %}
 
 {% block scripts %}

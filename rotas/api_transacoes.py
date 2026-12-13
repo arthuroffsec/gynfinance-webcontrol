@@ -5,12 +5,15 @@ Endpoints da API de lançamentos. Só repassam para servicos/transacoes.py.
 URLs:
   GET    /api/transacoes?data_inicio=&data_fim=&tipo=&categoria_id=&conta_id=&busca=
   POST   /api/transacoes                         -> cria (ou várias parcelas); devolve {criados, avisos}
+                                                    com "repetir" (mensal/semanal/anual) e "repetir_ate"
+                                                    também cria a recorrência (devolve "recorrencia")
   PUT    /api/transacoes/<id>                    -> edita um lançamento; devolve o lançamento + avisos
   DELETE /api/transacoes/<id>?todas_parcelas=1   -> exclui (e opcionalmente as outras parcelas)
 """
 
 from flask import Blueprint, jsonify, request
 
+from servicos import recorrencias
 from servicos import transacoes as servico
 from servicos.orcamento import avisos_da_categoria
 
@@ -36,11 +39,19 @@ def listar():
 @bp.post("")
 def criar():
     """Cria um lançamento a partir do JSON enviado pelo formulário."""
-    criados, erro = servico.criar_transacao(request.get_json(silent=True) or {})
+    dados = request.get_json(silent=True) or {}
+    recorrencia = None
+    if dados.get("repetir"):
+        # Caixinha "Repetir": lançamento + recorrência, já ligados
+        resultado, erro = recorrencias.criar_lancamento_repetido(dados)
+        if not erro:
+            criados, recorrencia = resultado
+    else:
+        criados, erro = servico.criar_transacao(dados)
     if erro:
         return jsonify({"erro": erro}), 400
     # Avisos olham a 1ª parcela (a do mês da compra)
-    return jsonify({"criados": criados, "avisos": _avisos(criados[0])}), 201
+    return jsonify({"criados": criados, "avisos": _avisos(criados[0]), "recorrencia": recorrencia}), 201
 
 
 @bp.put("/<int:transacao_id>")

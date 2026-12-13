@@ -8,11 +8,6 @@ from banco.conexao import conectar
 
 # chave: (valor padrão, valores aceitos)
 PADROES = {
-    # Para onde vai a sobra (ou o excesso) do orçamento diário:
-    #   proximo_dia -> tudo vai para o dia seguinte (acumula)
-    #   semana      -> é dividido entre os dias que faltam na semana (seg-dom)
-    #   mes         -> é dividido entre os dias que faltam no mês
-    "modo_redistribuicao": ("proximo_dia", ("proximo_dia", "semana", "mes")),
     # Tema visual (cores definidas em static/css/estilo.css)
     "tema": ("claro", ("claro", "verde", "roxo-escuro", "escuro")),
 }

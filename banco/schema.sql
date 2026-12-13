@@ -86,11 +86,48 @@ CREATE TABLE IF NOT EXISTS remanejamentos (
 
 -- ---------------------------------------------------------------------
 -- CONFIGURACOES: preferências do sistema, no formato chave -> valor.
--- Ex.: 'modo_redistribuicao' -> 'proximo_dia'
+-- Ex.: 'tema' -> 'escuro'
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS configuracoes (
     chave  TEXT PRIMARY KEY,
     valor  TEXT NOT NULL
+);
+
+-- ---------------------------------------------------------------------
+-- RECORRENCIAS: lançamentos que se repetem (aluguel, salário, Netflix...).
+-- Nada é lançado sozinho: no dia, a ocorrência aparece em "Para lançar"
+-- e você confirma (ou pula). A data_inicio define o dia:
+--   mensal = mesmo dia todo mês (31 vira o último dia em meses curtos)
+--   semanal = mesmo dia da semana; anual = mesmo dia e mês
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recorrencias (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    descricao         TEXT    NOT NULL,
+    valor             REAL    NOT NULL CHECK (valor > 0),
+    tipo              TEXT    NOT NULL CHECK (tipo IN ('despesa', 'receita', 'transferencia')),
+    categoria_id      INTEGER REFERENCES categorias(id),
+    conta_id          INTEGER NOT NULL REFERENCES contas(id),
+    conta_destino_id  INTEGER REFERENCES contas(id),
+    frequencia        TEXT    NOT NULL CHECK (frequencia IN ('mensal', 'semanal', 'anual')),
+    data_inicio       TEXT    NOT NULL,          -- AAAA-MM-DD (1ª ocorrência)
+    data_fim          TEXT,                      -- opcional: última data possível
+    ativa             INTEGER NOT NULL DEFAULT 1, -- 0 = pausada
+    observacao        TEXT
+);
+
+-- ---------------------------------------------------------------------
+-- RECORRENCIA_BAIXAS: o que já foi feito com cada ocorrência.
+--   acao 'lancado' -> virou o lançamento transacao_id
+--   acao 'pulado'  -> você escolheu não lançar naquela data
+-- Ocorrência sem baixa = pendente ("Para lançar").
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recorrencia_baixas (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    recorrencia_id  INTEGER NOT NULL REFERENCES recorrencias(id) ON DELETE CASCADE,
+    data_prevista   TEXT    NOT NULL,             -- AAAA-MM-DD
+    acao            TEXT    NOT NULL CHECK (acao IN ('lancado', 'pulado')),
+    transacao_id    INTEGER REFERENCES transacoes(id) ON DELETE CASCADE,
+    UNIQUE (recorrencia_id, data_prevista)
 );
 
 -- ---------------------------------------------------------------------

@@ -1,52 +1,42 @@
 """
 servicos/orcamento.py
-Regras do ORÇAMENTO mensal por categoria. Usado por rotas/api_orcamento.py
-(e, nas próximas etapas, pelo painel e pelo calendário).
+Regras do ORÇAMENTO mensal por categoria. Usado por rotas/api_orcamento.py,
+pelo painel e pelo calendário (servicos/relatorios.py).
+
+---------------------------------------------------------------------------
+DOIS JEITOS DE ORÇAR UMA CATEGORIA DE DESPESA
+---------------------------------------------------------------------------
+  FIXA (caixinha "fixa" marcada) — aluguel, internet, contas do mês:
+      você digita o valor do MÊS. Não tem conta diária nem semanal.
+
+  DIÁRIA (caixinha "fixa" desmarcada) — alimentação, transporte...:
+      VOCÊ define o valor por dia e em quais dias da semana ele vale.
+      Ex.: R$ 15 por dia, de segunda a sexta.
+      O valor do mês sai disso: 15 × (quantas seg–sex o mês tem).
+      Não existe redistribuição automática: o que sobra ou passa num dia
+      NÃO muda o valor dos outros dias. Só o saldo do mês acompanha tudo.
 
 ---------------------------------------------------------------------------
 CONCEITOS
 ---------------------------------------------------------------------------
-  planejado   = valor digitado na tela para a categoria no mês
+  planejado   = fixa: valor digitado | diária: valor_diario × dias marcados no mês
   efetivo     = planejado + remanejamentos recebidos - remanejamentos enviados
-  diário      = efetivo ÷ dias do mês                     (300 ÷ 30 = 10)
+  orçado do dia = valor_diario se o dia da semana está marcado, senão 0
   semana      = segunda a domingo, cortada no início/fim do mês
-  orç. semana = diário × dias daquela semana dentro do mês (cheia = 70)
+  orç. semana = soma do orçado de cada dia da semana
   restante    = efetivo - gasto no mês
+  (Remanejamento mexe só no saldo do MÊS; o orçado de cada dia não muda.)
 
 ---------------------------------------------------------------------------
-"QUANTO POSSO GASTAR HOJE" — depende do modo de redistribuição
-(configuração 'modo_redistribuicao', escolhida na tela de orçamento)
+AVISOS
 ---------------------------------------------------------------------------
-  proximo_dia : a sobra/excesso dos dias anteriores vai TODA para hoje.
-                limite_hoje = diário × (dia de hoje) - gasto antes de hoje
-                Ex.: diário 10. Dia 1 gastou 5 -> dia 2 pode 15.
-                     Dia 1 gastou 15 -> dia 2 pode 5.
-
-  semana      : a sobra/excesso é dividida entre os dias que faltam NA SEMANA.
-                O saldo das semanas anteriores entra na semana atual.
-
-  mes         : a sobra/excesso é dividida entre os dias que faltam NO MÊS.
-                limite_hoje = (efetivo - gasto dos outros dias) ÷ dias restantes
-                (inclui lançamentos já agendados para depois no mês, como parcelas)
-
-  Nos três modos: ainda_pode_hoje = limite_hoje - gasto de hoje
-  Valor NEGATIVO = negativado (gastou mais do que devia).
-  Os três modos fecham o mês no mesmo valor: só muda COMO a diferença é espalhada.
-
----------------------------------------------------------------------------
-AVISOS (negativado)
----------------------------------------------------------------------------
-  dia    -> ainda_pode_hoje < 0
-  semana -> gasto da semana atual > orçamento da semana
+  dia    -> gasto de hoje > orçado de hoje        (só categoria diária)
+  semana -> gasto da semana > orçado da semana    (só categoria diária)
   mes    -> gasto do mês > efetivo  (também vale para categoria sem orçamento com gasto)
   Para cobrir um aviso de mês, use um REMANEJAMENTO de outra categoria com saldo.
 
----------------------------------------------------------------------------
-CATEGORIAS FIXAS (aluguel, contas mensais)
----------------------------------------------------------------------------
-  Contam no orçamento do MÊS (gasto, restante, aviso de mês estourado),
-  mas NÃO têm limite diário/semanal e ficam FORA do "pode gastar hoje" total.
-  Motivo: pagar R$1.100 de aluguel num dia não é "gastar demais naquele dia".
+Categoria NÃO fixa que ainda não tem valor diário definido (ex.: orçamento
+antigo, só com valor do mês) é tratada só pelo mês, até você definir o diário.
 """
 
 import calendar
@@ -54,11 +44,13 @@ from collections import defaultdict
 from datetime import date
 
 from banco.conexao import conectar, linhas_para_dicts
-from servicos import configuracoes
 from servicos.validacao import para_numero
 
 # Barra de uso: abaixo de 80% = ok, até 100% = atenção, acima = estourou
 LIMITE_ATENCAO = 0.80
+
+# Nomes curtos dos dias da semana (índice = date.weekday(): 0 = segunda)
+NOMES_DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
 
 # =====================================================================
@@ -85,6 +77,7 @@ def _info_mes(mes, hoje):
     Recebe mes = 'AAAA-MM' e a data de hoje. Retorna um dicionário com:
       inicio, fim       -> 'AAAA-MM-DD' do 1º e último dia
       dias_no_mes       -> 28 a 31
+      dia_semana_1      -> dia da semana do dia 1 (0 = segunda)
       situacao          -> 'atual' | 'passado' | 'futuro'
       dia_hoje          -> número do dia de hoje (só no mês atual)
       dias_restantes    -> contando hoje (atual); 0 (passado); todos (futuro)
@@ -99,6 +92,7 @@ def _info_mes(mes, hoje):
         "inicio": inicio.isoformat(),
         "fim": fim.isoformat(),
         "dias_no_mes": dias_no_mes,
+        "dia_semana_1": inicio.weekday(),
         "dia_hoje": None,
         "semana_inicio": None,
         "semana_fim": None,
@@ -121,8 +115,48 @@ def _info_mes(mes, hoje):
     return info
 
 
+def dia_da_semana(info, dia):
+    """Dia da semana (0 = segunda) do 'dia' do mês descrito por info."""
+    return (info["dia_semana_1"] + dia - 1) % 7
+
+
 # =====================================================================
-# Cálculo de UMA linha (uma categoria ou o total)
+# Dias da semana de uma categoria diária
+# =====================================================================
+
+def ler_dias(texto):
+    """'0,1,2,3,4' (como fica no banco) -> [0, 1, 2, 3, 4]. Vazio/None -> []."""
+    if not texto:
+        return []
+    return sorted({int(p) for p in str(texto).split(",") if p.strip().isdigit() and int(p) <= 6})
+
+
+def texto_dias(dias):
+    """[0,1,2,3,4] -> 'seg–sex'; [5,6] -> 'sáb–dom'; [0,2,4] -> 'seg, qua, sex'; todos -> 'todos os dias'."""
+    dias = sorted(dias)
+    if len(dias) == 7:
+        return "todos os dias"
+    if len(dias) >= 3 and dias == list(range(dias[0], dias[-1] + 1)):
+        return f"{NOMES_DIAS[dias[0]]}–{NOMES_DIAS[dias[-1]]}"
+    return ", ".join(NOMES_DIAS[d] for d in dias)
+
+
+def dias_ativos_no_mes(mes, dias):
+    """Quantos dias do mês caem nos dias da semana marcados. Ex.: seg–sex em dez/2026 -> 23."""
+    info = _info_mes(mes, date.min)
+    marcados = set(dias)
+    return sum(1 for d in range(1, info["dias_no_mes"] + 1) if dia_da_semana(info, d) in marcados)
+
+
+def orcado_no_dia(diario, dias, info, dia):
+    """Orçado da categoria diária no 'dia' do mês: o valor diário se o dia está marcado, senão 0."""
+    if not diario:
+        return 0.0
+    return diario if dia_da_semana(info, dia) in dias else 0.0
+
+
+# =====================================================================
+# Cálculo de UMA linha (uma categoria)
 # =====================================================================
 
 def _status(gasto, efetivo, fixa=False):
@@ -140,117 +174,65 @@ def _status(gasto, efetivo, fixa=False):
     return "atencao" if uso >= LIMITE_ATENCAO else "ok"
 
 
-def _soma(gastos_por_dia, de=1, ate=31, exceto=None):
-    """Soma os gastos dos dias entre 'de' e 'ate' (inclusive), pulando o dia 'exceto'."""
-    return sum(v for dia, v in gastos_por_dia.items() if de <= dia <= ate and dia != exceto)
+def _soma(gastos_por_dia, de=1, ate=31):
+    """Soma os gastos dos dias entre 'de' e 'ate' (inclusive)."""
+    return sum(v for dia, v in gastos_por_dia.items() if de <= dia <= ate)
 
 
-def _limite_hoje(modo, efetivo, gastos_por_dia, info):
+def _calcular_linha(efetivo, gastos_por_dia, info, diario=None, dias=(), fixa=False):
     """
-    Calcula o limite de gasto de HOJE conforme o modo de redistribuição.
-    Ver a explicação de cada modo no topo deste arquivo.
-    """
-    n = info["dias_no_mes"]
-    t = info["dia_hoje"]
-    diario = efetivo / n
-
-    if modo == "proximo_dia":
-        # Tudo que sobrou/passou nos dias anteriores cai em hoje
-        return diario * t - _soma(gastos_por_dia, ate=t - 1)
-
-    if modo == "semana":
-        ini, fim = info["semana_inicio"], info["semana_fim"]
-        # Saldo das semanas anteriores (positivo = economizou) entra nesta semana
-        saldo_anterior = diario * (ini - 1) - _soma(gastos_por_dia, ate=ini - 1)
-        orcamento_semana = diario * (fim - ini + 1) + saldo_anterior
-        gasto_outros_dias_semana = _soma(gastos_por_dia, de=ini, ate=fim, exceto=t)
-        return (orcamento_semana - gasto_outros_dias_semana) / (fim - t + 1)
-
-    # modo "mes": divide o que sobra entre os dias restantes do mês
-    gasto_outros_dias = _soma(gastos_por_dia, ate=n, exceto=t)
-    return (efetivo - gasto_outros_dias) / info["dias_restantes"]
-
-
-def _calcular_linha(efetivo, gastos_por_dia, info, modo, fixa=False):
-    """
-    Faz todas as contas de uma categoria (ou do total).
+    Faz as contas de uma categoria.
       efetivo        -> orçamento do mês já com remanejamentos (pode ser 0)
       gastos_por_dia -> {dia_do_mes: valor gasto}
-      fixa           -> True para categoria fixa: só as contas do MÊS
-                        (sem diário, semana, "pode hoje" nem avisos de dia/semana)
+      diario, dias   -> valor por dia e dias da semana (só categoria diária)
+      fixa           -> True: só as contas do MÊS
     Retorna um dicionário com os valores calculados e a lista de avisos.
     """
-    n = info["dias_no_mes"]
-    diario = efetivo / n
     gasto = sum(gastos_por_dia.values())
     restante = efetivo - gasto
+    modo_diario = not fixa and bool(diario) and bool(dias)
 
     linha = {
         "efetivo": round(efetivo, 2),
-        "diario": round(diario, 2),
-        "semanal": round(diario * 7, 2),        # semana cheia (7 dias)
         "gasto": round(gasto, 2),
         "restante": round(restante, 2),
         "percentual": round(gasto / efetivo * 100, 1) if efetivo else None,
         "status": _status(gasto, efetivo, fixa),
+        "modo_diario": modo_diario,
+        "orcado_hoje": None,
         "gasto_hoje": 0.0,
-        "limite_hoje": None,
-        "ainda_pode_hoje": None,
+        "saldo_hoje": None,
         "semana_orcamento": None,
         "semana_gasto": None,
         "semana_saldo": None,
         "avisos": [],
     }
 
-    # --- Aviso de mês: vale para mês atual e passado ---
-    # (guardado à parte e colocado no FIM da lista: a ordem fica dia, semana, mês)
-    aviso_mes = None
-    if info["situacao"] != "futuro" and restante < -0.005:   # meio centavo de tolerância
-        aviso_mes = {"nivel": "mes", "excesso": round(-restante, 2)}
+    # --- Hoje e semana atual: só no mês atual e só para categoria diária ---
+    if info["situacao"] == "atual":
+        t, ini, fim = info["dia_hoje"], info["semana_inicio"], info["semana_fim"]
+        gasto_hoje = gastos_por_dia.get(t, 0)
+        linha["gasto_hoje"] = round(gasto_hoje, 2)
 
-    # --- Categoria fixa: para aqui, só com as contas do mês ---
-    if fixa:
-        linha.update(diario=None, semanal=None)
-        if aviso_mes:
-            linha["avisos"].append(aviso_mes)
-        return linha
+        if modo_diario:
+            orcado_hoje = orcado_no_dia(diario, dias, info, t)
+            semana_orc = sum(orcado_no_dia(diario, dias, info, d) for d in range(ini, fim + 1))
+            semana_gasto = _soma(gastos_por_dia, de=ini, ate=fim)
+            linha.update(
+                orcado_hoje=round(orcado_hoje, 2),
+                saldo_hoje=round(orcado_hoje - gasto_hoje, 2),
+                semana_orcamento=round(semana_orc, 2),
+                semana_gasto=round(semana_gasto, 2),
+                semana_saldo=round(semana_orc - semana_gasto, 2),
+            )
+            if gasto_hoje - orcado_hoje > 0.005:   # meio centavo de tolerância
+                linha["avisos"].append({"nivel": "dia", "excesso": round(gasto_hoje - orcado_hoje, 2)})
+            if semana_gasto - semana_orc > 0.005:
+                linha["avisos"].append({"nivel": "semana", "excesso": round(semana_gasto - semana_orc, 2)})
 
-    if info["situacao"] != "atual":
-        if info["situacao"] == "futuro" and efetivo:
-            linha["limite_hoje"] = linha["diario"]   # mês não começou: diário "cheio"
-        if aviso_mes:
-            linha["avisos"].append(aviso_mes)
-        return linha
-
-    # ===== Daqui para baixo: só no mês atual =====
-    t = info["dia_hoje"]
-    ini, fim = info["semana_inicio"], info["semana_fim"]
-    gasto_hoje = gastos_por_dia.get(t, 0)
-
-    # --- Semana atual: orçamento "puro" (sem sobras) x gasto ---
-    semana_orc = diario * (fim - ini + 1)
-    semana_gasto = _soma(gastos_por_dia, de=ini, ate=fim)
-    linha.update(
-        gasto_hoje=round(gasto_hoje, 2),
-        semana_orcamento=round(semana_orc, 2),
-        semana_gasto=round(semana_gasto, 2),
-        semana_saldo=round(semana_orc - semana_gasto, 2),
-    )
-
-    if efetivo or gasto:
-        limite = _limite_hoje(modo, efetivo, gastos_por_dia, info)
-        ainda_pode = limite - gasto_hoje
-        linha["limite_hoje"] = round(limite, 2)
-        linha["ainda_pode_hoje"] = round(ainda_pode, 2)
-
-        # --- Avisos de dia e semana ---
-        if ainda_pode < -0.005:   # tolerância de meio centavo por causa de arredondamento
-            linha["avisos"].append({"nivel": "dia", "excesso": round(-ainda_pode, 2)})
-        if semana_gasto - semana_orc > 0.005:
-            linha["avisos"].append({"nivel": "semana", "excesso": round(semana_gasto - semana_orc, 2)})
-
-    if aviso_mes:
-        linha["avisos"].append(aviso_mes)
+    # --- Mês: vale para mês atual e passado ---
+    if info["situacao"] != "futuro" and restante < -0.005:
+        linha["avisos"].append({"nivel": "mes", "excesso": round(-restante, 2)})
     return linha
 
 
@@ -258,39 +240,45 @@ def _calcular_linha(efetivo, gastos_por_dia, info, modo, fixa=False):
 # Orçamento completo do mês
 # =====================================================================
 
-def calcular_orcamento(mes, hoje=None, modo=None):
+def calcular_orcamento(mes, hoje=None):
     """
     Monta o orçamento do mês: uma linha por categoria de despesa + o total.
       hoje -> data de referência (padrão: hoje de verdade; os testes passam outra)
-      modo -> modo de redistribuição (padrão: o salvo nas configurações)
 
     Retorna:
       {
-        "mes", "hoje", "modo", ...info do mês...,
-        "categorias": [ {categoria_id, nome, cor, planejado, recebido, enviado,
-                         efetivo, diario, gasto, restante, limite_hoje,
-                         ainda_pode_hoje, semana_*, avisos, ...}, ... ],
-        "total": {...mesmos cálculos somando categorias com orçamento...},
+        "mes", "hoje", ...info do mês...,
+        "categorias": [ {categoria_id, nome, cor, fixa, ativa, planejado, recebido,
+                         enviado, efetivo, diario, dias_semana, texto_dias,
+                         dias_ativos, gasto, restante, orcado_hoje, gasto_hoje,
+                         saldo_hoje, semana_*, avisos, ...}, ... ],
+        "total": {...somando as categorias com orçamento...},
+        "orcado_por_dia": [orçado total das categorias diárias no dia 1, 2, ...],
         "gasto_sem_orcamento": despesas em categorias sem orçamento,
         "avisos": lista plana de todos os avisos (para mostrar no topo),
         "remanejamentos": histórico de remanejamentos do mês
       }
     """
     hoje = hoje or date.today()
-    modo = modo or configuracoes.obter("modo_redistribuicao")
     info = _info_mes(mes, hoje)
+    n = info["dias_no_mes"]
 
     con = conectar()
     try:
-        # --- Categorias de despesa + valor planejado do mês ---
+        # --- Categorias de despesa + orçamento do mês ---
+        # Arquivadas só aparecem no mês em que têm orçamento ou gasto (histórico)
         categorias = linhas_para_dicts(con.execute(
-            """SELECT cat.id AS categoria_id, cat.nome, cat.cor, cat.fixa,
-                      COALESCE(o.valor_mensal, 0) AS planejado
+            """SELECT cat.id AS categoria_id, cat.nome, cat.cor, cat.fixa, cat.ativa,
+                      COALESCE(o.valor_mensal, 0) AS valor_mensal,
+                      o.valor_diario, o.dias_semana
                FROM categorias cat
-               LEFT JOIN orcamentos o ON o.categoria_id = cat.id AND o.mes = ?
+               LEFT JOIN orcamentos o ON o.categoria_id = cat.id AND o.mes = :mes
                WHERE cat.tipo = 'despesa'
-               ORDER BY cat.nome""",
-            (mes,),
+                 AND (cat.ativa = 1 OR o.id IS NOT NULL
+                      OR EXISTS (SELECT 1 FROM transacoes t WHERE t.categoria_id = cat.id
+                                 AND t.tipo = 'despesa' AND t.data BETWEEN :inicio AND :fim))
+               ORDER BY cat.nome COLLATE NOCASE""",
+            {"mes": mes, "inicio": info["inicio"], "fim": info["fim"]},
         ).fetchall())
 
         # --- Gasto por categoria e por dia do mês ---
@@ -317,26 +305,43 @@ def calcular_orcamento(mes, hoje=None, modo=None):
 
     # --- Calcula cada categoria ---
     resultado = []
+    orcado_por_dia = [0.0] * n
     for c in categorias:
         cid = c["categoria_id"]
-        efetivo = c["planejado"] + recebido[cid] - enviado[cid]
-        linha = _calcular_linha(efetivo, gastos[cid], info, modo, fixa=bool(c["fixa"]))
+        fixa = bool(c["fixa"])
+        dias = ler_dias(c["dias_semana"])
+        diario = c["valor_diario"] or 0
+
+        # Diária com valor definido: o mês sai do diário × dias marcados
+        if not fixa and diario and dias:
+            dias_ativos = dias_ativos_no_mes(mes, dias)
+            planejado = round(diario * dias_ativos, 2)
+            for d in range(1, n + 1):
+                orcado_por_dia[d - 1] += orcado_no_dia(diario, dias, info, d)
+        else:
+            dias_ativos = None
+            planejado = c["valor_mensal"]
+
+        efetivo = planejado + recebido[cid] - enviado[cid]
+        linha = _calcular_linha(efetivo, gastos[cid], info, diario, dias, fixa)
         resultado.append({
             "categoria_id": cid, "nome": c["nome"], "cor": c["cor"],
-            "fixa": bool(c["fixa"]),
-            "planejado": round(c["planejado"], 2),
+            "fixa": fixa,
+            "ativa": bool(c["ativa"]),
+            "planejado": round(planejado, 2),
+            "diario": round(diario, 2) if diario else None,
+            "dias_semana": dias,
+            "texto_dias": texto_dias(dias) if dias else "",
+            "dias_ativos": dias_ativos,
             "recebido": round(recebido[cid], 2),
             "enviado": round(enviado[cid], 2),
-            "tem_orcamento": efetivo > 0 or c["planejado"] > 0,
+            "tem_orcamento": efetivo > 0 or planejado > 0,
             **linha,
         })
 
     # --- Total ---
-    # Contas do MÊS: todas as categorias com orçamento (fixas e variáveis).
-    # Contas do DIA/SEMANA ("pode hoje"): só as VARIÁVEIS, porque um aluguel
-    # pago num dia não é "gasto a mais naquele dia".
     com_orc = [c for c in resultado if c["tem_orcamento"]]
-    variaveis = [c for c in com_orc if not c["fixa"]]
+    diarias = [c for c in resultado if c["modo_diario"]]
 
     def _juntar_gastos(lista):
         """Soma, dia a dia, os gastos das categorias da lista."""
@@ -346,17 +351,26 @@ def calcular_orcamento(mes, hoje=None, modo=None):
                 soma[dia] += valor
         return soma
 
-    total = _calcular_linha(sum(c["efetivo"] for c in com_orc), _juntar_gastos(com_orc), info, modo, fixa=True)
-    total_variavel = _calcular_linha(sum(c["efetivo"] for c in variaveis), _juntar_gastos(variaveis), info, modo)
-    # Copia para o total os campos diários/semanais calculados só com as variáveis
-    for campo in ("diario", "semanal", "gasto_hoje", "limite_hoje", "ainda_pode_hoje",
-                  "semana_orcamento", "semana_gasto", "semana_saldo"):
-        total[campo] = total_variavel[campo]
-    # (fixa=True acima só serviu para pular as contas diárias; o status do total segue a regra normal)
-    total["status"] = _status(total["gasto"], total["efetivo"])
-    total["efetivo_variavel"] = total_variavel["efetivo"]
-    total["efetivo_fixo"] = round(total["efetivo"] - total_variavel["efetivo"], 2)
-    total["planejado"] = round(sum(c["planejado"] for c in com_orc), 2)
+    total = _calcular_linha(sum(c["efetivo"] for c in com_orc), _juntar_gastos(com_orc), info)
+    total["avisos"] = []   # avisos ficam por categoria
+
+    def _somar(campo):
+        """Soma o campo das categorias diárias (None se o campo não se aplica)."""
+        valores = [c[campo] for c in diarias if c[campo] is not None]
+        return round(sum(valores), 2) if valores else None
+
+    total.update(
+        modo_diario=bool(diarias),
+        planejado=round(sum(c["planejado"] for c in com_orc), 2),
+        efetivo_diario=round(sum(c["efetivo"] for c in diarias), 2),
+        efetivo_fixo=round(sum(c["efetivo"] for c in com_orc if not c["modo_diario"]), 2),
+        orcado_hoje=_somar("orcado_hoje"),
+        gasto_hoje=round(sum(c["gasto_hoje"] for c in diarias), 2),
+        saldo_hoje=_somar("saldo_hoje"),
+        semana_orcamento=_somar("semana_orcamento"),
+        semana_gasto=_somar("semana_gasto"),
+        semana_saldo=_somar("semana_saldo"),
+    )
 
     # --- Lista única de avisos, com o nome da categoria ---
     avisos = [
@@ -368,10 +382,10 @@ def calcular_orcamento(mes, hoje=None, modo=None):
     return {
         "mes": mes,
         "hoje": hoje.isoformat(),
-        "modo": modo,
         **info,
         "categorias": resultado,
         "total": total,
+        "orcado_por_dia": [round(v, 2) for v in orcado_por_dia],
         "gasto_sem_orcamento": round(sum(c["gasto"] for c in resultado if not c["tem_orcamento"]), 2),
         "avisos": avisos,
         "remanejamentos": remanejamentos,
@@ -388,13 +402,14 @@ def avisos_da_categoria(categoria_id, data_iso):
 
 
 # =====================================================================
-# Gravação do orçamento planejado
+# Gravação do orçamento
 # =====================================================================
 
 def salvar_orcamento(mes, valores):
     """
-    Grava os valores PLANEJADOS de várias categorias de uma vez.
+    Grava os valores MENSAIS (categorias fixas, ou diárias ainda sem valor diário).
     valores = {categoria_id: valor}. Valor vazio ou 0 REMOVE o orçamento da categoria.
+    O valor diário das categorias diárias é gravado por definir_diario().
     Retorna (quantidade_salva, None) ou (None, erro).
     """
     if not mes_valido(mes):
@@ -425,7 +440,7 @@ def salvar_orcamento(mes, valores):
             if numero == 0:
                 con.execute("DELETE FROM orcamentos WHERE categoria_id = ? AND mes = ?", (cat_id, mes))
             else:
-                # "UPSERT": insere; se já existir (categoria+mês), só atualiza o valor
+                # "UPSERT": insere; se já existir (categoria+mês), só atualiza o valor do mês
                 con.execute(
                     """INSERT INTO orcamentos (categoria_id, mes, valor_mensal) VALUES (?, ?, ?)
                        ON CONFLICT (categoria_id, mes) DO UPDATE SET valor_mensal = excluded.valor_mensal""",
@@ -438,11 +453,66 @@ def salvar_orcamento(mes, valores):
     return salvos, None
 
 
+def definir_diario(dados):
+    """
+    Grava o valor por dia e os dias da semana de uma categoria DIÁRIA (não fixa) no mês.
+    dados = {"mes": "AAAA-MM", "categoria_id": 3, "diario": 15, "dias_semana": [0,1,2,3,4]}
+    diario 0 (ou vazio) remove o orçamento da categoria no mês.
+    O valor do mês é gravado já calculado (diário × dias marcados no mês).
+    Retorna (mensagem, None) ou (None, erro).
+    """
+    mes = dados.get("mes")
+    if not mes_valido(mes):
+        return None, "Mês inválido (use AAAA-MM)."
+    try:
+        cat_id = int(dados.get("categoria_id"))
+        diario = para_numero(dados.get("diario"))
+        dias = sorted({int(d) for d in (dados.get("dias_semana") or [])})
+    except (TypeError, ValueError):
+        return None, "Informe o valor por dia (número) e os dias da semana."
+    if diario < 0:
+        return None, "O valor por dia não pode ser negativo."
+    if any(d < 0 or d > 6 for d in dias):
+        return None, "Dia da semana inválido."
+    if diario > 0 and not dias:
+        return None, "Marque pelo menos um dia da semana."
+
+    con = conectar()
+    try:
+        categoria = con.execute("SELECT nome, tipo, fixa FROM categorias WHERE id = ?", (cat_id,)).fetchone()
+        if not categoria or categoria["tipo"] != "despesa":
+            return None, "Categoria inválida (use uma categoria de despesa)."
+        if categoria["fixa"]:
+            return None, f"'{categoria['nome']}' é fixa: desmarque 'fixa' para usar valor por dia."
+
+        if diario == 0:
+            con.execute("DELETE FROM orcamentos WHERE categoria_id = ? AND mes = ?", (cat_id, mes))
+            mensagem = f"Orçamento de {categoria['nome']} removido deste mês."
+        else:
+            mensal = round(diario * dias_ativos_no_mes(mes, dias), 2)
+            con.execute(
+                """INSERT INTO orcamentos (categoria_id, mes, valor_mensal, valor_diario, dias_semana)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT (categoria_id, mes) DO UPDATE SET
+                       valor_mensal = excluded.valor_mensal,
+                       valor_diario = excluded.valor_diario,
+                       dias_semana  = excluded.dias_semana""",
+                (cat_id, mes, mensal, diario, ",".join(map(str, dias))),
+            )
+            valor_br = f"{mensal:.2f}".replace(".", ",")
+            mensagem = f"{categoria['nome']}: {texto_dias(dias)}, R$ {valor_br} no mês."
+        con.commit()
+    finally:
+        con.close()
+    return mensagem, None
+
+
 def copiar_mes_anterior(mes):
     """
-    Copia o orçamento PLANEJADO do mês anterior para 'mes'
-    (remanejamentos não são copiados: valem só para o mês em que foram feitos).
-    Só preenche categorias que ainda NÃO têm orçamento em 'mes'.
+    Copia o orçamento do mês anterior para 'mes' (valor do mês, valor diário e dias)
+    — remanejamentos não são copiados: valem só para o mês em que foram feitos.
+    Nas categorias diárias, o valor do mês é RECALCULADO pelos dias do novo mês.
+    Só preenche categorias ativas que ainda NÃO têm orçamento em 'mes'.
     Retorna (quantidade_copiada, None) ou (None, erro).
     """
     if not mes_valido(mes):
@@ -450,13 +520,27 @@ def copiar_mes_anterior(mes):
 
     con = conectar()
     try:
-        cursor = con.execute(
-            """INSERT OR IGNORE INTO orcamentos (categoria_id, mes, valor_mensal)
-               SELECT categoria_id, ?, valor_mensal FROM orcamentos WHERE mes = ?""",
-            (mes, mes_anterior(mes)),
-        )
+        anteriores = con.execute(
+            """SELECT o.categoria_id, o.valor_mensal, o.valor_diario, o.dias_semana
+               FROM orcamentos o
+               JOIN categorias cat ON cat.id = o.categoria_id AND cat.ativa = 1
+               WHERE o.mes = ?""",
+            (mes_anterior(mes),),
+        ).fetchall()
+
+        copiados = 0
+        for o in anteriores:
+            dias = ler_dias(o["dias_semana"])
+            mensal = o["valor_mensal"]
+            if o["valor_diario"] and dias:
+                mensal = round(o["valor_diario"] * dias_ativos_no_mes(mes, dias), 2)
+            cursor = con.execute(
+                """INSERT OR IGNORE INTO orcamentos (categoria_id, mes, valor_mensal, valor_diario, dias_semana)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (o["categoria_id"], mes, mensal, o["valor_diario"], o["dias_semana"]),
+            )
+            copiados += cursor.rowcount
         con.commit()
-        copiados = cursor.rowcount
     finally:
         con.close()
 

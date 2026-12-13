@@ -27,18 +27,45 @@ function atualizarCores() {
         // Cores de STATUS (só para estado bom/ruim, nunca para série)
         alerta: corDoTema("--status-alerta"),
         critico: corDoTema("--status-critico"),
+        superficie: corDoTema("--superficie"),
+        texto: corDoTema("--texto"),
+        borda: corDoTema("--borda"),
     });
     Chart.defaults.color = COR.textoSecundario;   // cor dos textos dos eixos
+
+    // Tooltip com a cara do app: fundo da superfície, borda fina, cantos arredondados
+    Object.assign(Chart.defaults.plugins.tooltip, {
+        backgroundColor: COR.superficie,
+        titleColor: COR.texto,
+        bodyColor: COR.texto,
+        footerColor: COR.textoSecundario,
+        borderColor: COR.borda,
+        borderWidth: 1,
+        padding: 10,
+        cornerRadius: 8,
+        boxPadding: 4,
+        usePointStyle: true,
+        titleFont: { weight: "600" },
+    });
+}
+
+/** Cor com transparência (alfa 0–1), aceita "#rrggbb". Ex.: comAlfa("#257de0", .3) */
+function comAlfa(hex, alfa) {
+    const n = parseInt(hex.replace("#", ""), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`;
 }
 
 // --- Referências aos elementos ---
 const formPeriodo = document.getElementById("form-periodo");
 const conteudo = document.getElementById("conteudo-painel");
 let graficoEvolucao = null;   // guarda o gráfico para destruir antes de redesenhar
+let graficoCategorias = null; // rosca de categorias
 let ultimosDados = null;      // últimos dados recebidos (para redesenhar ao trocar o tema)
 
-// Configuração visual padrão do Chart.js (fonte do sistema)
-Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+// Configuração visual padrão do Chart.js: mesma fonte do CSS e animação suave
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+Chart.defaults.animation.duration = MENOS_MOVIMENTO ? 0 : 700;
+Chart.defaults.animation.easing = "easeOutQuart";
 atualizarCores();
 
 // Trocou o tema no menu: relê as cores e redesenha os gráficos com os mesmos dados
@@ -46,6 +73,7 @@ document.addEventListener("tema-alterado", () => {
     atualizarCores();
     if (ultimosDados) {
         desenharEvolucao(ultimosDados);
+        desenharCategorias(ultimosDados.categorias);
         desenharOrcamento(ultimosDados.orcamento);
     }
 });
@@ -113,28 +141,76 @@ formPeriodo.addEventListener("change", carregarPainel);
  * =================================================================== */
 function desenharCards(dados) {
     const r = dados.resumo;
-    document.getElementById("kpi-receitas").textContent = formatarReais(r.receitas);
-    document.getElementById("kpi-despesas").textContent = formatarReais(r.despesas);
+    const ant = dados.resumo_anterior;   // pode ser null (período todo no futuro)
+
+    // Números "contando" até o valor (a partir do valor que estava na tela)
+    animarNumero(document.getElementById("kpi-receitas"), r.receitas);
+    animarNumero(document.getElementById("kpi-despesas"), r.despesas);
+    const saldo = document.getElementById("kpi-saldo");
+    saldo.classList.toggle("negativo", r.saldo < 0);
+    animarNumero(saldo, r.saldo);
+    animarNumero(document.getElementById("kpi-media"), r.media_diaria);
     document.getElementById("kpi-qtd").textContent = `${r.quantidade} lançamento(s) no período`;
-    document.getElementById("kpi-saldo").innerHTML = reaisComSinal(r.saldo);
-    document.getElementById("kpi-media").textContent = formatarReais(r.media_diaria);
     document.getElementById("kpi-media-dias").textContent = `em ${r.dias} dia(s)`;
 
-    // --- "Pode gastar hoje": sempre do mês atual, independente do filtro ---
+    // Pílulas de variação. Despesa e média subindo = ruim; receita e saldo subindo = bom.
+    desenharVariacao("var-receitas", r.receitas, ant?.receitas, true);
+    desenharVariacao("var-despesas", r.despesas, ant?.despesas, false);
+    desenharVariacao("var-media", r.media_diaria, ant?.media_diaria, false);
+    desenharVariacao("var-saldo", r.saldo, ant?.saldo, true, true);
+
+    // --- "Hoje": orçado x gasto do mês atual, independente do filtro ---
+    // (soma dos valores por dia que você definiu; sem redistribuição automática)
     const h = dados.hoje;
     const valor = document.getElementById("kpi-hoje");
     const titulo = document.getElementById("kpi-hoje-titulo");
     const detalhe = document.getElementById("kpi-hoje-detalhe");
-    if (!h.tem_orcamento) {
-        titulo.textContent = "Pode gastar hoje";
+    if (!h.tem_orcamento_diario) {
+        titulo.textContent = "Hoje";
         valor.textContent = "–";
-        detalhe.textContent = "defina um orçamento para este mês";
+        detalhe.textContent = "defina o valor por dia na tela Orçamento";
         return;
     }
-    const negativado = h.ainda_pode_hoje < 0;
-    titulo.textContent = negativado ? "⚠ Negativado hoje em" : "Pode gastar hoje";
-    valor.innerHTML = `<span class="${negativado ? "negativo" : "positivo"}">${formatarReais(Math.abs(h.ainda_pode_hoje))}</span>`;
-    detalhe.textContent = `limite ${formatarReais(h.limite_hoje)} · gastou ${formatarReais(h.gasto_hoje)}`;
+    const passou = h.saldo_hoje < 0;
+    if (h.orcado_hoje === 0 && !passou) {
+        titulo.textContent = "Hoje";
+        valor.textContent = "nada orçado";
+        detalhe.textContent = `dia fora dos dias marcados · gastou ${formatarReais(h.gasto_hoje)} · mês: ${formatarReais(h.restante_mes)}`;
+        return;
+    }
+    titulo.textContent = passou ? "⚠ Hoje passou do orçado em" : "Hoje ainda tem do orçado";
+    valor.innerHTML = `<span class="${passou ? "negativo" : "positivo"}"></span>`;
+    animarNumero(valor.firstElementChild, Math.abs(h.saldo_hoje));
+    detalhe.textContent = `orçado ${formatarReais(h.orcado_hoje)} · gastou ${formatarReais(h.gasto_hoje)}` +
+        ` · mês: ${formatarReais(h.restante_mes)}`;
+}
+
+/**
+ * Pílula "▲ 12% vs anterior" embaixo de um card.
+ *   subirEhBom: true se aumentar é bom (receita), false se é ruim (despesa)
+ *   emReais:    mostra a diferença em R$ em vez de % (saldo, que pode trocar de sinal)
+ * A seta e o texto dizem a direção; a cor (verde/vermelho) só reforça.
+ */
+function desenharVariacao(id, atual, anterior, subirEhBom, emReais = false) {
+    const el = document.getElementById(id);
+    el.className = "variacao";
+    el.innerHTML = "";
+    if (anterior == null || (!emReais && anterior === 0)) return;   // sem base para comparar
+
+    const diferenca = atual - anterior;
+    const pct = emReais ? 0 : (diferenca / Math.abs(anterior)) * 100;
+    el.title = `Período anterior: ${formatarReais(anterior)}`;
+
+    if (emReais ? Math.abs(diferenca) < 0.01 : Math.abs(pct) < 0.5) {
+        el.innerHTML = "= igual <span>ao anterior</span>";
+        return;
+    }
+    const subiu = diferenca > 0;
+    el.classList.add(subiu === subirEhBom ? "boa" : "ruim");
+    const quanto = emReais
+        ? formatarReais(Math.abs(diferenca))
+        : `${Math.abs(pct).toLocaleString("pt-BR", { maximumFractionDigits: pct > -10 && pct < 10 ? 1 : 0 })}%`;
+    el.innerHTML = `${subiu ? "▲" : "▼"} ${quanto} <span>vs anterior</span>`;
 }
 
 
@@ -204,40 +280,59 @@ function desenharEvolucaoDiaria(canvas, dados) {
     // Gasto variável acumulado só até hoje (dias futuros ficam sem ponto)
     const acumulado = dias.map(d => d.data <= hoje ? d.variaveis_acumuladas : null);
 
-    // Ritmo ideal: orçamento variável × (dia ÷ dias do mês) -> reta de 0 até o orçamento
-    const orcVariavel = orc.total.efetivo_variavel || 0;
-    const temOrcamento = orcVariavel > 0;
-    const ideal = dias.map(d => +(orcVariavel * Number(d.data.slice(8)) / orc.dias_no_mes).toFixed(2));
+    // Orçado acumulado: soma, dia a dia, do valor por dia das categorias diárias
+    // (sobe só nos dias da semana marcados; fica reta nos outros)
+    const porDia = orc.orcado_por_dia || [];
+    const temOrcamento = porDia.some(v => v > 0);
+    let soma = 0;
+    const acumuladoOrcado = porDia.map(v => +(soma += v).toFixed(2));
+    const ideal = dias.map(d => acumuladoOrcado[Number(d.data.slice(8)) - 1] ?? null);
 
     document.getElementById("titulo-evolucao").textContent = "Gasto variável acumulado no mês";
     document.getElementById("sub-evolucao").textContent = (temOrcamento
-        ? "Se a linha azul está acima da cinza, você está gastando mais rápido do que o orçamento permite."
-        : "Defina um orçamento para ver o ritmo ideal de gasto.") +
+        ? "Linha cinza = soma do que você orçou por dia até cada data. Azul acima da cinza = gastou mais que o orçado."
+        : "Defina o valor por dia das categorias (tela Orçamento) para ver o orçado acumulado.") +
         " Categorias fixas (aluguel, contas mensais) não entram aqui.";
 
     const series = [{
         label: "Gasto variável acumulado",
         data: acumulado,
         borderColor: COR.serie1,
-        backgroundColor: COR.serie1,
-        borderWidth: 2,
+        // Área embaixo da linha: degradê da cor da série até transparente.
+        // É uma função porque o degradê depende do tamanho do gráfico (chartArea).
+        backgroundColor: ({ chart }) => {
+            const area = chart.chartArea;
+            if (!area) return comAlfa(COR.serie1, .15);   // 1º desenho, ainda sem tamanho
+            const degrade = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+            degrade.addColorStop(0, comAlfa(COR.serie1, .42));
+            degrade.addColorStop(1, comAlfa(COR.serie1, 0));
+            return degrade;
+        },
+        fill: "origin",
+        borderWidth: 2.5,
         pointRadius: 0,          // sem bolinhas na linha...
         pointHoverRadius: 5,     // ...mas aparece uma ao passar o mouse
-        tension: 0,
+        pointHoverBorderWidth: 2,
+        pointHoverBorderColor: COR.superficie,
+        pointBackgroundColor: COR.serie1,
+        tension: .3,
+        cubicInterpolationMode: "monotone",   // curva suave que não "inventa" picos
         spanGaps: false,
     }];
     const legenda = [{ nome: "Gasto variável acumulado", cor: COR.serie1 }];
     if (temOrcamento) {
         series.push({
-            label: "Ritmo do orçamento",
+            label: "Orçado acumulado",
             data: ideal,
             borderColor: COR.referencia,
             backgroundColor: COR.referencia,
             borderWidth: 1.5,
+            borderDash: [5, 4],       // tracejada: é referência, não gasto
             pointRadius: 0,
             pointHoverRadius: 4,
+            fill: false,
         });
-        legenda.push({ nome: "Ritmo do orçamento", cor: COR.referencia });
+        legenda.push({ nome: "Orçado acumulado", cor: COR.referencia });
     }
     desenharLegenda(legenda);
 
@@ -263,7 +358,7 @@ function desenharEvolucaoDiaria(canvas, dados) {
     // --- Tabela equivalente ---
     document.getElementById("tabela-evolucao").innerHTML = `
         <thead><tr><th>Dia</th><th class="num">Gasto variável no dia</th><th class="num">Acumulado</th>
-            ${temOrcamento ? '<th class="num">Ritmo do orçamento</th>' : ""}</tr></thead>
+            ${temOrcamento ? '<th class="num">Orçado acumulado</th>' : ""}</tr></thead>
         <tbody>${dias.map((d, i) => `
             <tr><td>${formatarData(d.data)}</td>
                 <td class="num">${formatarReais(d.despesas_variaveis)}</td>
@@ -279,8 +374,8 @@ function desenharEvolucaoMensal(canvas, dados) {
     document.getElementById("sub-evolucao").textContent = "Passe o mouse sobre uma coluna para ver o valor.";
     desenharLegenda([{ nome: "Receitas", cor: COR.serie1 }, { nome: "Despesas", cor: COR.serie2 }]);
 
-    // Barras finas, cantos arredondados de 4px e um pequeno espaço entre elas
-    const estiloBarra = { borderRadius: 4, borderSkipped: "start", barPercentage: 0.8, categoryPercentage: 0.6, maxBarThickness: 28 };
+    // Barras finas, cantos arredondados de 6px e um pequeno espaço entre elas
+    const estiloBarra = { borderRadius: 6, borderSkipped: "start", barPercentage: 0.8, categoryPercentage: 0.6, maxBarThickness: 28 };
 
     graficoEvolucao = new Chart(canvas, {
         type: "bar",
@@ -326,17 +421,68 @@ function desenharEvolucaoMensal(canvas, dados) {
  * =================================================================== */
 function desenharCategorias(categorias) {
     const caixa = document.getElementById("barras-categorias");
+    desenharRosca(categorias);
     if (categorias.length === 0) {
-        caixa.innerHTML = '<p class="aviso">Nenhuma despesa no período.</p>';
+        caixa.innerHTML = estadoVazio("vazio", "Nenhuma despesa no período.");
         return;
     }
     const maior = categorias[0].total;   // já vem ordenado do maior para o menor
     caixa.innerHTML = categorias.map(c => `
         <div class="ranking-linha" title="${escaparHtml(c.nome)}: ${formatarReais(c.total)} (${c.percentual}%)">
-            <span class="ranking-nome">${escaparHtml(c.nome)}</span>
+            <span class="ranking-nome"><span class="bolinha" style="background:${c.cor}"></span>${escaparHtml(c.nome)}</span>
             <span class="ranking-trilho"><span style="width:${(c.total / maior) * 100}%"></span></span>
             <span class="ranking-valor">${formatarReais(c.total)} <small>${c.percentual}%</small></span>
         </div>`).join("");
+}
+
+
+/**
+ * Rosca: as 5 maiores categorias (na cor de cada uma) + "Outras" juntas,
+ * com o total escrito no meio (HTML por cima do canvas, sem plugin).
+ * As barras logo abaixo trazem os nomes e valores exatos.
+ */
+function desenharRosca(categorias) {
+    if (graficoCategorias) graficoCategorias.destroy();
+    graficoCategorias = null;
+    const area = document.getElementById("rosca-categorias");
+    area.hidden = categorias.length === 0;
+    if (categorias.length === 0) return;
+
+    const principais = categorias.slice(0, 5);
+    const resto = categorias.slice(5).reduce((soma, c) => soma + c.total, 0);
+    const fatias = principais.map(c => ({ nome: c.nome, valor: c.total, cor: c.cor || COR.serie1 }));
+    if (resto > 0) fatias.push({ nome: "Outras", valor: resto, cor: COR.referencia });
+
+    const total = categorias.reduce((soma, c) => soma + c.total, 0);
+    animarNumero(document.getElementById("rosca-total"), total);
+
+    graficoCategorias = new Chart(document.getElementById("grafico-categorias"), {
+        type: "doughnut",
+        data: {
+            labels: fatias.map(f => f.nome),
+            datasets: [{
+                data: fatias.map(f => f.valor),
+                backgroundColor: fatias.map(f => f.cor),
+                borderColor: COR.superficie,   // fresta entre as fatias, na cor do fundo
+                borderWidth: 2,
+                borderRadius: 4,
+                hoverOffset: 6,
+            }],
+        },
+        options: {
+            maintainAspectRatio: false,
+            cutout: "72%",
+            animation: { animateRotate: true, animateScale: false },
+            plugins: {
+                legend: { display: false },   // nomes estão nas barras abaixo
+                tooltip: {
+                    callbacks: {
+                        label: (item) => ` ${item.label}: ${formatarReais(item.parsed)} (${(item.parsed / total * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`,
+                    },
+                },
+            },
+        },
+    });
 }
 
 
@@ -349,7 +495,7 @@ function desenharOrcamento(orcamento) {
     const caixa = document.getElementById("medidores-orcamento");
 
     if (orcamento.categorias.length === 0) {
-        caixa.innerHTML = '<p class="aviso">Sem orçamento neste mês. <a href="/orcamento">Definir orçamento</a></p>';
+        caixa.innerHTML = estadoVazio("orcamento", "Sem orçamento neste mês.", { href: "/orcamento", texto: "Definir orçamento" });
         return;
     }
 
@@ -371,7 +517,7 @@ function desenharOrcamento(orcamento) {
                     <span>${escaparHtml(c.nome)} ${estado ? `<small class="estado estado-${c.status}">${estado}</small>` : ""}</span>
                     <span class="medidor-valor">${formatarReais(c.gasto)} <small>/ ${formatarReais(c.efetivo)}</small></span>
                 </div>
-                <span class="ranking-trilho medidor-trilho"><span style="width:${pct}%; background:${cor}"></span></span>
+                <span class="ranking-trilho medidor-trilho"><span style="width:${pct}%; background:linear-gradient(90deg, ${comAlfa(cor, .65)}, ${cor})"></span></span>
             </div>`;
     }).join("");
 }
@@ -389,12 +535,58 @@ function desenharMaiores(lista) {
                 <td><span class="bolinha" style="background:${l.categoria_cor}"></span>${escaparHtml(l.categoria_nome)}</td>
                 <td class="num">${formatarReais(l.valor)}</td>
             </tr>`).join("")
-        : '<tr><td colspan="4" class="aviso">Nenhuma despesa no período.</td></tr>';
+        : linhaVazia(4, "vazio", "Nenhuma despesa no período.");
 }
 
 
-// --- Virada do dia com a página aberta: recalcula (períodos e "pode gastar hoje" mudam) ---
-observarViradaDoDia(() => carregarPainel());
+/* ===================================================================
+ * 8. RECORRENTES PARA LANÇAR (desenharPendentes está no comum.js)
+ * =================================================================== */
+async function carregarPendentes() {
+    const dados = await chamarApi("/api/recorrencias/pendentes");
+    desenharPendentes(document.getElementById("pendentes-painel"), dados, (acao, resposta) => {
+        if (acao === "lancar") {
+            const aviso = resposta.avisos.length ? ` ⚠ ${resposta.avisos[0].categoria} passou do orçado.` : "";
+            avisar(`"${resposta.criado.descricao}" lançado (${formatarReais(resposta.criado.valor)}).${aviso}`,
+                   resposta.avisos.length ? "erro" : "ok");
+        } else {
+            avisar(resposta.mensagem);
+        }
+        carregarPendentes();
+        carregarPainel();
+    }, { link: true });
+}
+
+
+/* ===================================================================
+ * 9. FATURAS DO CARTÃO: avisa a fatura atrasada ou que vence em até 5 dias
+ * =================================================================== */
+async function carregarAvisosFaturas() {
+    const { contas } = await chamarApi("/api/contas");
+    const caixa = document.getElementById("avisos-faturas");
+    const avisos = [];
+    for (const c of contas) {
+        const f = c.ciclo?.a_pagar;
+        if (!f) continue;
+        if (f.situacao === "atrasada") {
+            avisos.push(`⚠ Fatura <b>${f.nome}</b> do <b>${escaparHtml(c.nome)}</b> está atrasada:
+                faltam <b>${formatarReais(f.restante)}</b>${f.vencimento ? ` (venceu ${formatarData(f.vencimento)})` : ""}`);
+        } else if (f.vencimento) {
+            const faltam = diasEntre(hojeISO(), f.vencimento);
+            if (faltam <= 5) {
+                const quando = faltam === 0 ? "vence hoje" : faltam === 1 ? "vence amanhã" : `vence em ${faltam} dias`;
+                avisos.push(`📅 Fatura <b>${f.nome}</b> do <b>${escaparHtml(c.nome)}</b> ${quando}:
+                    <b>${formatarReais(f.restante)}</b>`);
+            }
+        }
+    }
+    caixa.hidden = avisos.length === 0;
+    caixa.innerHTML = avisos.map(t => `<div class="aviso-item"><span>${t}</span><a href="/contas">Pagar</a></div>`).join("");
+}
+
+
+// --- Virada do dia com a página aberta: recalcula (períodos e o card "Hoje" mudam) ---
+observarViradaDoDia(() => { carregarPainel(); carregarPendentes(); carregarAvisosFaturas(); });
 
 // --- Ao abrir a página ---
 // Permite abrir já com um período: /?periodo=ultimos_6m
@@ -403,3 +595,5 @@ if (periodoDaUrl && formPeriodo.querySelector(`option[value="${CSS.escape(period
     formPeriodo.elements["periodo"].value = periodoDaUrl;
 }
 carregarPainel();
+carregarPendentes();
+carregarAvisosFaturas();

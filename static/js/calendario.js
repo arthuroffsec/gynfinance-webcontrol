@@ -2,8 +2,10 @@
  * calendario.js
  * Controla a tela de Calendário (templates/calendario.html):
  *   - escolhe o mês e busca /api/relatorios/calendario
- *   - desenha a grade (segunda a domingo) com o gasto e a situação de cada dia
- *   - ao clicar num dia, lista os lançamentos dele
+ *   - desenha a grade (segunda a domingo) com o gasto e o orçado de cada dia
+ *     (sem julgar o dia: nada de "sobrou"/"passou" automático)
+ *   - ao clicar num dia: gasto x orçado por categoria, saldo do mês naquele
+ *     dia e os lançamentos dele
  *   - percebe sozinho quando o dia vira (meia-noite) e se atualiza
  */
 
@@ -13,16 +15,15 @@ const grade = document.getElementById("grade-calendario");
 let calendarioAtual = null;   // último mês carregado
 let diaSelecionado = null;    // 'AAAA-MM-DD' do dia clicado
 
-// Explicação do modo (mesma regra da tela de Orçamento)
-const TEXTO_MODO = {
-    proximo_dia: "Limite de cada dia no modo próximo dia: a sobra (ou o excesso) do dia anterior passa para o seguinte.",
-    semana: "Limite de cada dia no modo semana: sobras e excessos são divididos pelo resto da semana.",
-    mes: "Limite de cada dia no modo mês: sobras e excessos são divididos pelo resto do mês.",
-};
-
 /** Mês atual de verdade, 'AAAA-MM'. */
 function mesDeHoje() {
     return hojeISO().slice(0, 7);
+}
+
+/** Valor em reais com classe vermelha quando negativo. */
+function reaisComSinal(valor) {
+    if (valor === null || valor === undefined) return "–";
+    return `<span class="${valor < 0 ? "negativo" : ""}">${formatarReais(valor)}</span>`;
 }
 
 
@@ -66,9 +67,6 @@ async function carregarCalendario() {
         document.getElementById("msg").textContent = "";
         desenharResumo(dados);
         desenharGrade(dados);
-        document.getElementById("legenda-modo").textContent =
-            dados.tem_orcamento_variavel ? TEXTO_MODO[dados.modo]
-                                         : "Sem orçamento variável neste mês: os dias não são comparados com um limite.";
 
         // Mantém o detalhe aberto se o dia escolhido é deste mês
         if (diaSelecionado && diaSelecionado.startsWith(dados.mes)) {
@@ -87,21 +85,20 @@ async function carregarCalendario() {
  * =================================================================== */
 function desenharResumo(dados) {
     const r = dados.resumo;
-    document.getElementById("res-despesas").textContent = formatarReais(r.despesas);
+    animarNumero(document.getElementById("res-despesas"), r.despesas);   // "conta" até o valor (comum.js)
     document.getElementById("res-dias").textContent =
         dados.situacao === "futuro" ? "mês ainda não começou" : `em ${r.dias_vividos} dia(s)`;
-    // Média principal sem as fixas (aluguel distorceria); com fixas fica embaixo
-    document.getElementById("res-media").textContent = formatarReais(r.media_diaria_variavel);
-    document.getElementById("res-media-detalhe").textContent =
-        `sem fixas · com fixas: ${formatarReais(r.media_diaria)} · só dias que já passaram`;
+    animarNumero(document.getElementById("res-media"), r.media_diaria);
+    document.getElementById("res-media-detalhe").textContent = "só dias que já passaram";
 
-    if (dados.tem_orcamento_variavel && r.dias_vividos) {
-        document.getElementById("res-ok").textContent = `${r.dias_ok} de ${r.dias_vividos}`;
-        document.getElementById("res-estourados").textContent =
-            r.dias_estourados ? `⚠ ${r.dias_estourados} dia(s) passaram do limite` : "nenhum dia passou do limite";
+    if (dados.tem_orcamento) {
+        document.getElementById("res-saldo").innerHTML = reaisComSinal(r.saldo_mes);
+        const quando = { atual: "até hoje", passado: "no fim do mês", futuro: "mês ainda não começou" };
+        document.getElementById("res-saldo-detalhe").textContent =
+            `de ${formatarReais(r.orcamento_mes)} orçados · ${quando[dados.situacao]}`;
     } else {
-        document.getElementById("res-ok").textContent = "–";
-        document.getElementById("res-estourados").textContent = dados.tem_orcamento_variavel ? "" : "sem orçamento";
+        document.getElementById("res-saldo").textContent = "–";
+        document.getElementById("res-saldo-detalhe").textContent = "sem orçamento neste mês";
     }
 
     const caro = r.dia_mais_caro;
@@ -120,52 +117,54 @@ function desenharGrade(dados) {
     // Espaços vazios antes do dia 1 (ex.: mês começa na quarta -> 2 vazios)
     const vazios = dados.dias[0].dia_semana;
     let html = '<div class="dia-vazio"></div>'.repeat(vazios);
-    html += dados.dias.map(desenharDia).join("");
+    // Heatmap: o dia (já vivido) que mais gastou é a referência de cor mais forte
+    const maior = Math.max(0, ...dados.dias.filter(d => !d.futuro).map(d => d.despesas));
+    html += dados.dias.map(d => desenharDia(d, maior)).join("");
     grade.insertAdjacentHTML("beforeend", html);
 }
 
-/** HTML de um quadrado do calendário. */
 /** Valor completo + versão curta (sem "R$" e sem centavos) para tela estreita. */
 function valorDuplo(valor) {
     const curto = Math.round(valor).toLocaleString("pt-BR");
     return `<span class="so-largo">${formatarReais(valor)}</span><span class="so-estreito">${curto}</span>`;
 }
 
-function desenharDia(d) {
-    const classes = ["dia", `st-${d.status || "neutro"}`];
+/**
+ * HTML de um quadrado do calendário.
+ * maior = maior gasto de um dia no mês: define a força da cor do heatmap
+ * (de 8% a 45% da cor --serie-2 misturada ao fundo). O valor continua escrito no dia.
+ */
+function desenharDia(d, maior = 0) {
+    const classes = ["dia"];
+    let estilo = "";
+    if (d.futuro) classes.push("st-futuro");
+    else if (d.despesas > 0 && maior > 0) {
+        classes.push("dia-calor");
+        estilo = ` style="--forca: ${Math.round(8 + (d.despesas / maior) * 37)}%"`;
+    }
     if (d.eh_hoje) classes.push("eh-hoje");
     if (d.data === diaSelecionado) classes.push("selecionado");
 
-    // --- Linha da situação (ícone + texto: nunca só a cor) ---
-    let situacao = "";
-    if (d.status === "estourou") {
-        situacao = `<span class="dia-status">⚠ passou ${formatarReais(-d.saldo_do_dia)}</span>`;
-    } else if ((d.status === "ok" || d.status === "sem_gasto") && d.saldo_do_dia !== null) {
-        const texto = d.saldo_do_dia >= 0 ? `sobrou ${formatarReais(d.saldo_do_dia)}` : "";
-        situacao = `<span class="dia-status">✓ ${texto}</span>`;
-    }
-
-    // --- Valores do dia ---
     // Cada valor sai em duas versões: completa ("R$ 1.105,05") e curta ("1.105"),
     // e o CSS mostra a curta no celular, onde o quadradinho do dia é estreito.
     const gasto = d.despesas > 0 ? `<span class="dia-valor">${valorDuplo(d.despesas)}</span>` : "";
-    const fixa = d.despesas_fixas > 0 ? `<span class="dia-fixa">fixa ${formatarReais(d.despesas_fixas)}</span>` : "";
     const receita = d.receitas > 0 ? `<span class="dia-receita">+${valorDuplo(d.receitas)}</span>` : "";
-    const agendado = d.status === "futuro" && d.despesas > 0 ? '<span class="dia-fixa">agendado</span>' : "";
+    const agendado = d.futuro && d.despesas > 0 ? '<span class="dia-fixa">agendado</span>' : "";
+    const orcado = d.orcado_dia > 0 ? `<span class="dia-orcado">orç. ${formatarReais(d.orcado_dia)}</span>` : "";
 
     // Texto para leitores de tela / ao passar o mouse
     const descricao = `${formatarData(d.data)}: gastou ${formatarReais(d.despesas)}` +
-        (d.limite !== null ? `, limite ${formatarReais(d.limite)}` : "");
+        (d.orcado_dia > 0 ? `, orçado ${formatarReais(d.orcado_dia)}` : "");
 
     return `
-        <button type="button" class="${classes.join(" ")}" data-data="${d.data}"
+        <button type="button" class="${classes.join(" ")}" data-data="${d.data}"${estilo}
                 title="${descricao}" aria-label="${descricao}">
             <span class="dia-topo">
                 <span class="dia-numero">${d.dia}</span>
                 ${d.eh_hoje ? '<span class="etiqueta-hoje">hoje</span>' : ""}
             </span>
-            ${gasto}${fixa}${agendado}${receita}
-            ${situacao}
+            ${gasto}${agendado}${receita}
+            ${orcado}
         </button>`;
 }
 
@@ -187,17 +186,41 @@ async function abrirDia(dataIso) {
     const d = calendarioAtual.dias.find(x => x.data === dataIso);
     if (!d) return;
 
-    // --- Título e resumo do dia ---
+    // --- Título ---
     const nomeDia = new Date(dataIso + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long" });
     document.getElementById("detalhe-titulo").textContent =
         `${nomeDia}, ${formatarData(dataIso)}${d.eh_hoje ? " (hoje)" : ""}`;
 
+    // --- Resumo: gasto do dia, orçado do dia, saldo do mês naquele momento ---
     const partes = [`Gastou <b>${formatarReais(d.despesas)}</b>`];
-    if (d.limite !== null) partes.push(`limite do dia ${formatarReais(d.limite)}`);
-    if (d.despesas_fixas) partes.push(`${formatarReais(d.despesas_fixas)} em fixas`);
+    if (d.orcado_dia > 0) {
+        partes.push(`orçado para o dia <b>${formatarReais(d.orcado_dia)}</b>` +
+                    ` (gasto nessas categorias: ${formatarReais(d.gasto_no_orcado)})`);
+    }
+    if (d.saldo_mes_no_dia !== null) {
+        partes.push(`saldo do orçamento do mês ${d.futuro ? "previsto" : "ao fim do dia"}: <b>${reaisComSinal(d.saldo_mes_no_dia)}</b>`);
+    }
     if (d.receitas) partes.push(`recebeu ${formatarReais(d.receitas)}`);
-    if (d.status === "futuro") partes.push("dia ainda não chegou");
-    document.getElementById("detalhe-resumo").innerHTML = partes.join(" · ");
+    if (d.futuro) partes.push("dia ainda não chegou");
+    document.getElementById("detalhe-resumo").innerHTML = partes.join("<br>");
+
+    // --- Tabela por categoria: gasto x orçado do dia e quanto restava no mês ---
+    const tabela = document.getElementById("detalhe-categorias");
+    const linhas = d.categorias.filter(c => c.gasto_dia > 0 || c.orcado_dia > 0 || c.restante_mes_no_dia !== null);
+    tabela.hidden = linhas.length === 0;
+    tabela.innerHTML = `
+        <thead><tr><th>Categoria</th><th class="num" title="gasto no dia / orçado para o dia">Gasto / orç.</th><th class="num" title="quanto restava do orçamento do mês ao fim do dia">Restava</th></tr></thead>
+        <tbody>${linhas.map(c => {
+            const orcado = c.modo_diario
+                ? ` <small class="aviso">/ ${formatarReais(c.orcado_dia)}</small>`
+                : ` <small class="aviso">${c.fixa ? "fixa" : ""}</small>`;
+            const passou = c.modo_diario && c.gasto_dia > c.orcado_dia + 0.005;
+            return `<tr>
+                <td><span class="bolinha" style="background:${c.cor}"></span>${escaparHtml(c.nome)}</td>
+                <td class="num"><span class="${passou ? "negativo" : ""}">${formatarReais(c.gasto_dia)}</span>${orcado}</td>
+                <td class="num">${reaisComSinal(c.restante_mes_no_dia)}</td>
+            </tr>`;
+        }).join("")}</tbody>`;
 
     // --- Link para lançar um gasto já com essa data ---
     const link = document.getElementById("detalhe-lancar");
@@ -218,12 +241,13 @@ async function abrirDia(dataIso) {
                 </span>
                 <span class="valor-${t.tipo}">${SINAL[t.tipo]} ${formatarReais(t.valor)}</span>
             </li>`).join("")
-        : '<li class="aviso">Nenhum lançamento neste dia.</li>';
+        : `<li class="item-vazio">${estadoVazio("vazio", "Nenhum lançamento neste dia.")}</li>`;
 }
 
 function limparDetalhe() {
     document.getElementById("detalhe-titulo").textContent = "Escolha um dia";
     document.getElementById("detalhe-resumo").textContent = "Clique num dia do calendário para ver os lançamentos.";
+    document.getElementById("detalhe-categorias").hidden = true;
     document.getElementById("detalhe-lista").innerHTML = "";
     document.getElementById("detalhe-lancar").hidden = true;
 }

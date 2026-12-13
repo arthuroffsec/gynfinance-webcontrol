@@ -20,7 +20,7 @@ from werkzeug.exceptions import HTTPException
 
 from banco.conexao import inicializar_banco
 from rotas import (api_analises, api_backup, api_categorias, api_configuracoes, api_contas,
-                   api_exportar, api_orcamento, api_relatorios, api_transacoes)
+                   api_exportar, api_orcamento, api_recorrencias, api_relatorios, api_transacoes)
 from servicos import backup, configuracoes
 
 # --- 1. Cria o app ---
@@ -50,6 +50,7 @@ def backup_do_dia():
 app.register_blueprint(api_contas.bp)
 app.register_blueprint(api_categorias.bp)
 app.register_blueprint(api_transacoes.bp)
+app.register_blueprint(api_recorrencias.bp)
 app.register_blueprint(api_orcamento.bp)
 app.register_blueprint(api_relatorios.bp)
 app.register_blueprint(api_configuracoes.bp)
@@ -93,7 +94,7 @@ def pagina_lancamentos():
 
 @app.get("/orcamento")
 def pagina_orcamento():
-    """Orçamento mensal por categoria e quanto pode gastar hoje."""
+    """Orçamento do mês por categoria (fixa ou diária) e o card "Hoje"."""
     return render_template("orcamento.html", menu_ativo="orcamento")
 
 

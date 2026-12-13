@@ -5,8 +5,9 @@
   Partes:
     1. Seletor de mês (‹ mês › + botão "Hoje")
     2. Resumo do mês (até hoje)
-    3. Grade do mês (segunda a domingo), um quadrado por dia
-    4. Detalhe do dia clicado: lançamentos daquele dia
+    3. Grade do mês (segunda a domingo), um quadrado por dia: gasto e orçado do dia
+    4. Detalhe do dia clicado: gasto x orçado por categoria, saldo do mês
+       naquele dia e os lançamentos
   Toda a lógica está em static/js/calendario.js.
 #}
 
@@ -29,19 +30,18 @@
 <section class="cards">
     <div class="card"><span>Gasto no mês</span><strong id="res-despesas">–</strong><small id="res-dias" class="aviso"></small></div>
     <div class="card"><span>Média por dia</span><strong id="res-media">–</strong><small id="res-media-detalhe" class="aviso"></small></div>
-    <div class="card"><span>Dias dentro do limite</span><strong id="res-ok">–</strong><small id="res-estourados" class="aviso"></small></div>
+    <div class="card destaque"><span>Saldo do orçamento do mês</span><strong id="res-saldo">–</strong><small id="res-saldo-detalhe" class="aviso"></small></div>
     <div class="card"><span>Dia mais caro</span><strong id="res-mais-caro">–</strong><small id="res-mais-caro-data" class="aviso"></small></div>
 </section>
 
 <div class="layout-calendario">
     <!-- ===== 3. Grade ===== -->
     <section class="painel-box">
-        <!-- Legenda: cor + ícone + texto (a cor nunca aparece sozinha) -->
         <div class="legenda-calendario">
-            <span><i class="amostra st-ok"></i>✓ dentro do limite</span>
-            <span><i class="amostra st-estourou"></i>⚠ passou do limite</span>
+            <span><b>R$</b> = gasto no dia</span>
+            <span class="aviso">orç. = o que você orçou para aquele dia (soma dos valores por dia)</span>
             <span><i class="amostra st-hoje"></i>hoje</span>
-            <span class="aviso">fixas (aluguel...) aparecem à parte e não contam no limite</span>
+            <span>menos <i class="amostra amostra-calor"></i> mais gasto</span>
         </div>
 
         <div class="grade-calendario" id="grade-calendario" role="grid" aria-label="Calendário do mês">
@@ -51,13 +51,13 @@
             <div class="dia-semana">dom</div>
             <!-- Os dias são inseridos aqui pelo JS -->
         </div>
-        <p class="aviso legenda" id="legenda-modo"></p>
     </section>
 
     <!-- ===== 4. Detalhe do dia ===== -->
     <aside class="painel-box detalhe-dia" id="detalhe-dia">
         <h3 id="detalhe-titulo">Escolha um dia</h3>
         <div id="detalhe-resumo" class="aviso">Clique num dia do calendário para ver os lançamentos.</div>
+        <table class="tabela tabela-dia" id="detalhe-categorias" hidden></table>
         <ul id="detalhe-lista" class="detalhe-lista"></ul>
         <a id="detalhe-lancar" class="botao-link" href="/lancamentos" hidden>+ Lançar neste dia</a>
     </aside>

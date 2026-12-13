@@ -50,7 +50,7 @@ async function carregarBackups() {
     // --- Tabela ---
     const corpo = document.querySelector("#tabela-backups tbody");
     if (backups.length === 0) {
-        corpo.innerHTML = '<tr><td colspan="5" class="aviso">Nenhum backup ainda.</td></tr>';
+        corpo.innerHTML = linhaVazia(5, "backup", "Nenhum backup ainda.");
         return;
     }
     corpo.innerHTML = backups.map(b => `

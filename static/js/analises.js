@@ -121,7 +121,7 @@ function desenharComparacao(dados) {
     ];
     for (const [chave, subirEhBom] of cards) {
         const comp = dados.totais[chave];
-        document.getElementById(`cmp-${chave}`).textContent = formatarReais(comp.a);
+        animarNumero(document.getElementById(`cmp-${chave}`), comp.a);   // "conta" até o valor (comum.js)
         const dif = descreverDiferenca(comp, subirEhBom);
         const campo = document.getElementById(`cmp-${chave}-dif`);
         campo.innerHTML = `<span class="${dif.classe}">${dif.texto}</span> <span class="aviso">vs ${formatarReais(comp.b)} em ${nomeB}</span>`;
@@ -130,7 +130,7 @@ function desenharComparacao(dados) {
     // --- Barras por categoria (mesma escala para todas) ---
     const caixa = document.getElementById("barras-comparacao");
     if (dados.categorias.length === 0) {
-        caixa.innerHTML = '<p class="aviso">Nenhuma despesa nos dois meses.</p>';
+        caixa.innerHTML = estadoVazio("analises", "Nenhuma despesa nos dois meses.");
     } else {
         const maior = Math.max(...dados.categorias.map(c => Math.max(c.a, c.b))) || 1;
         caixa.innerHTML = dados.categorias.map(c => {
@@ -234,7 +234,7 @@ function desenharMedias(medias) {
 
     const corpo = document.querySelector("#tabela-medias tbody");
     if (medias.categorias.length === 0) {
-        corpo.innerHTML = '<tr><td colspan="8" class="aviso">Nenhuma despesa no período.</td></tr>';
+        corpo.innerHTML = linhaVazia(8, "vazio", "Nenhuma despesa no período.");
         return;
     }
 
@@ -270,7 +270,7 @@ function desenharMedias(medias) {
 function desenharHistorico(hist) {
     const tabela = document.getElementById("tabela-historico");
     if (hist.categorias.length === 0) {
-        tabela.innerHTML = '<tbody><tr><td class="aviso">Nenhuma despesa no período.</td></tr></tbody>';
+        tabela.innerHTML = `<tbody>${linhaVazia(1, "vazio", "Nenhuma despesa no período.")}</tbody>`;
         return;
     }
 
@@ -314,7 +314,7 @@ function desenharHistorico(hist) {
 function desenharMaiores(maiores) {
     const corpo = document.querySelector("#tabela-maiores tbody");
     if (maiores.length === 0) {
-        corpo.innerHTML = '<tr><td colspan="4" class="aviso">Nenhuma despesa no período.</td></tr>';
+        corpo.innerHTML = linhaVazia(4, "vazio", "Nenhuma despesa no período.");
         return;
     }
     corpo.innerHTML = maiores.map(t => `
@@ -329,7 +329,7 @@ function desenharMaiores(maiores) {
 function desenharPorDescricao(grupos) {
     const caixa = document.getElementById("barras-descricao");
     if (grupos.length === 0) {
-        caixa.innerHTML = '<p class="aviso">Nenhuma despesa no período.</p>';
+        caixa.innerHTML = estadoVazio("vazio", "Nenhuma despesa no período.");
         return;
     }
     const maior = grupos[0].total;   // já vem do maior para o menor
